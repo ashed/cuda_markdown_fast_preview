@@ -37,7 +37,6 @@ On Windows: %APPDATA%\CudaText\settings\
 | `md_view_font_windows` | `Consolas` | Windows font substitution |
 | `md_view_font_linux` | `DejaVu Sans Mono` | Linux font substitution |
 | `md_view_font_macos` | `Menlo` | macOS font substitution |
-| `markdown_extensions` | `[tables, footnotes, task_lists, mermaid, codehilite, toc, abbr]` | Enabled markdown extensions |
 
 ### OS-Specific Font Substitutions
 
@@ -46,22 +45,6 @@ The plugin supports different monospace fonts depending on the operating system:
 - **Windows**: `Consolas` (default)
 - **Linux**: `DejaVu Sans Mono` (default)
 - **macOS**: `Menlo` (default)
-
-Users can customize these in their settings file.
-
-## Markdown Extensions Supported (when Lazarus native markdown viewer md_view will support it)
-
-The following extensions are enabled by default:
-
-- `tables` - Table support
-- `fenced_code_attributes` - Fenced code blocks with attributes
-- `footnotes` - Footnote support
-- `cuddled_code_blocks` - Cuddled code blocks
-- `task_lists` - Task list support
-- `mermaid` - Mermaid diagrams
-- `codehilite` - Syntax highlighting
-- `toc` - Table of contents with IDs
-- `abbr` - Abbreviations
 
 Users can customize these in their settings file.
 

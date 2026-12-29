@@ -52,29 +52,5 @@
     "md_view_font_size": 10,
     "md_view_font_windows": "Consolas",
     "md_view_font_linux": "DejaVu Sans Mono",
-    "md_view_font_macos": "Menlo",
-    "markdown_extensions": [
-        "tables",
-        "fenced_code_attributes",
-        "footnotes",
-        "cuddled_code_blocks",
-        "task_lists",
-        "mermaid",
-        "codehilite",
-        "toc",
-        "abbr"
-    ],
-    "markdown_extensions_config": {
-        "footnotes": {
-            "replace": 2,
-            "marker": "superscript"
-        },
-        "task_lists": {
-            "render_task_lists": true
-        },
-        "mermaid": {
-            "theme": "default",
-            "css_url": ""
-        }
-    }
+    "md_view_font_macos": "Menlo"
 }

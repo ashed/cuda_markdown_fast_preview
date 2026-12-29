@@ -13,7 +13,8 @@
 + add: the preview dialog only once (DLG_CREATE) — added cached _H_DLG: Optional[int] = None, _create_preview_dialog() (dialog properties topmost=False, taskbar=2, vis=True, autosize=False; md_view control markdown1, ALIGN_CLIENT, Consolas 10; fallback editor control; on total failure DLG_FREE + msg_box) and _get_preview_dialog(). Subsequent runs only call DLG_SHOW_NONMODAL. Mock check: 3 runs → 1 DLG_CREATE, 3 DLG_SHOW_NONMODAL.
 + fix: replace MD_LOAD_FILE, ed.get_text_all() and temp files with MD_LOAD_EDITOR / MD_SET_TEXT — verified constants in /cudatext.py (MD_LOAD_EDITOR=3, MD_SET_FOLDER=5, MD_SET_TEXT=1, MD_LOAD_FILE=2) and CudaText usage examples. New _load_markdown_editor() calls MD_SET_FOLDER + MD_LOAD_EDITOR on PROP_HANDLE_SELF; run_preview() no longer reads text or creates temp files. Added run_preview_text() + _set_markdown_text() (MD_SET_TEXT) for selection preview; on_click_right() and run_sel() use it with no editor mutation/restoration. Mock check: 1 DLG_CREATE, 3 SHOW_NONMODAL, 2 MD_LOAD_EDITOR, 1 MD_SET_TEXT, 0 MD_LOAD_FILE; get_text_all/set_text/set_text_all forbidden.
 + check: Python 3.8 annotation compatibility + missing Tuple import — from __future__ import annotations (PEP 563) stringifies annotations; no PEP 585/604 syntax; ast.parse(feature_version=(3, 8)) and py_compile pass on all five plugin files. Fixed from typing import Any, Dict, Optional, Tuple in both __init__.py copies (_get_markdown_extensions() returns Tuple[list, dict, bool, bool]), resolving typing.get_type_hints() / mypy / pyright NameError. Windows CudaText bundles Python 3.8; Windows 10 has no system Python; Linux here uses Python 3.11.2.
-+ add: context menu commands Preview, Preview Selection
+- del: context menu commands Preview, Preview Selection
+- del: Enhanced markdown extensions: tables, footnotes, task lists, mermaid, codehilite, toc, abbr
 
 
 ## Version 2.0.0 (2026-12-29)
