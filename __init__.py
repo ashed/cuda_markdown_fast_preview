@@ -7,26 +7,24 @@ Does not call browser - uses native md_view markdown viewer.
 from __future__ import annotations
 
 import os
+import platform
 import json
+import shutil
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, Optional
 
 from cudatext import *  # noqa: F401,F403
 
 
-# Use PLUGIN_DIR from __file__
-# APP_DIR_SETTINGS is provided by from cudatext import * (value: 1)
-# Use app_path() to resolve the CudaText user settings directory
-# On Linux: /home/username/.config/cudatext/settings/
-# On Windows: %APPDATA%\CudaText\settings\
-SETTINGS_DIR = app_path(APP_DIR_SETTINGS)
-# Verify it's a valid, writable directory
-if not os.path.isdir(SETTINGS_DIR):
-    SETTINGS_DIR = str(Path.home()) + "/.config/cudatext/settings"
-
+# app_path(APP_DIR_SETTINGS) resolves CudaText's profile "settings" dir on all OSes:
+#   Windows (portable): <CudaText folder>/settings
+#   Linux/BSD: <XDG_CONFIG_HOME or ~/.config>/cudatext/settings (portable: <CudaText folder>/settings)
+#   macOS: ~/Library/Application Support/CudaText/settings (portable: <CudaText folder>/settings)
+#   Haiku: /boot/home/config/settings/cudatext/settings
+SETTINGS_DIR = Path(app_path(APP_DIR_SETTINGS))
 PLUGIN_DIR = Path(__file__).resolve().parent
-SETTINGS_FILE = Path(SETTINGS_DIR) / "cuda_markdown_fast_preview.json"
-DEFAULT_SETTINGS_FILE = PLUGIN_DIR / "settings_default.json"
+SETTINGS_FILE = SETTINGS_DIR / "cuda_markdown_fast_preview.json"
+DEFAULT_SETTINGS_FILE = PLUGIN_DIR / "settings" / "cuda_markdown_fast_preview_default_settings.json"
 
 
 def _load_json(path: Path) -> Dict[str, Any]:
@@ -37,12 +35,12 @@ def _load_json(path: Path) -> Dict[str, Any]:
         return json.load(file_handle)
 
 
-def _save_json(path: Path, data: Dict[str, Any]) -> None:
-    """Save JSON file."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8") as file_handle:
-        json.dump(data, file_handle, indent=2)
-        file_handle.write("\n")
+def _copy_default_settings() -> None:
+    """Copy bundled default settings to profile dir when plugin is first installed."""
+    if SETTINGS_FILE.is_file():
+        return
+    SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(DEFAULT_SETTINGS_FILE, SETTINGS_FILE)
 
 
 def _get_settings() -> Dict[str, Any]:
@@ -87,23 +85,19 @@ def _load_markdown_editor(ed_self: Any, h_dlg: int) -> None:
     md_proc(h_md, MD_LOAD_EDITOR, ed_self.get_prop(PROP_HANDLE_SELF))
 
 
-def _get_markdown_extensions() -> Tuple[list, dict, bool, bool]:
-    """Get markdown extensions configuration from settings.
-
-    Returns tuple of (extensions list, extensions configs dict, enable_task_lists, enable_mermaid).
-    These extensions can be used with Python-Markdown rendering.
-    The md_view control natively supports CommonMark features including tables.
-    """
-    settings = _get_settings()
-    extensions = settings.get("markdown_extensions", [])
-    configs = settings.get("markdown_extensions_config", {})
-    enable_task_lists = settings.get("enable_task_lists", True)
-    enable_mermaid = settings.get("enable_mermaid", True)
-    return extensions, configs, enable_task_lists, enable_mermaid
-
-
 # Cached handle of the single preview dialog (created on first preview run).
 _H_DLG: Optional[int] = None
+
+
+def _get_font_name() -> str:
+    """Get the font for the current OS (3 OS-specific font options)."""
+    settings = _get_settings()
+    system = platform.system()
+    if system == 'Windows':
+        return settings.get('md_view_font_windows', 'Consolas')
+    if system == 'Darwin':
+        return settings.get('md_view_font_macos', 'Menlo')
+    return settings.get('md_view_font_linux', 'DejaVu Sans Mono')
 
 
 def _create_preview_dialog() -> int:
@@ -136,7 +130,7 @@ def _create_preview_dialog() -> int:
             'name': 'markdown1',  # Required name for DLG_CTL_HANDLE lookup
             'align': ALIGN_CLIENT,  # Stretch to fill the dialog
             'border': False,
-            'font_name': 'Consolas',
+            'font_name': _get_font_name(),
             'font_size': 10,
         })
         return h_dlg
@@ -228,30 +222,8 @@ class Command:
     menu_inited = False
 
     def __init__(self) -> None:
-        """Initialize plugin state and ensure settings file exists."""
-        DEFAULT_SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
-        # Always ensure settings file has latest defaults (merge if exists, create if not)
-        default_data = _load_json(DEFAULT_SETTINGS_FILE)
-        if not SETTINGS_FILE.is_file():
-            # Create settings file with defaults if it doesn't exist
-            _save_json(SETTINGS_FILE, default_data)
-        else:
-            # Merge/update: ensure all default keys are present, add missing ones
-            user_data = _load_json(SETTINGS_FILE)
-            result: Dict[str, Any] = {}
-            for key in default_data:
-                if key in user_data:
-                    if isinstance(default_data[key], dict) and isinstance(user_data[key], dict):
-                        result[key] = _deep_merge(default_data[key], user_data[key])
-                    else:
-                        result[key] = user_data[key]
-                else:
-                    result[key] = default_data[key]
-            # Add user-only keys
-            for key in user_data:
-                if key not in result:
-                    result[key] = user_data[key]
-            _save_json(SETTINGS_FILE, result)
+        """Initialize plugin state and install default settings on first run."""
+        _copy_default_settings()
 
     def run(self) -> None:
         """Preview markdown in the md_view dlg_proc window."""

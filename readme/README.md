@@ -33,10 +33,9 @@ On Windows: %APPDATA%\CudaText\settings\
 |---|---|---|
 | `dialog_topmost` | `false` | Don't take focus - CudaText stays on top |
 | `dialog_taskbar` | `2` | Never show on taskbar |
-| `md_view_font_name` | `Consolas` | Primary font for markdown viewer |
-| `md_view_font_windows` | `Consolas` | Windows font substitution |
-| `md_view_font_linux` | `DejaVu Sans Mono` | Linux font substitution |
-| `md_view_font_macos` | `Menlo` | macOS font substitution |
+| `md_view_font_windows` | `Consolas` | Windows font |
+| `md_view_font_linux` | `DejaVu Sans Mono` | Linux font |
+| `md_view_font_macos` | `Menlo` | macOS font |
 
 ### OS-Specific Font Substitutions
 

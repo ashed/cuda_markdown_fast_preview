@@ -1,6 +1,5 @@
 {
     "parser": "markdown",
-    "enable_mathjax": true,
     "html_simple": false,
     "pygments_style": "github_dynamic",
     "pygments_styles": [
@@ -48,7 +47,6 @@
     "dialog_vis": true,
     "dialog_autosize": false,
     "dialog_taskbar": 2,
-    "md_view_font_name": "Consolas",
     "md_view_font_size": 10,
     "md_view_font_windows": "Consolas",
     "md_view_font_linux": "DejaVu Sans Mono",

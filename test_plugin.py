@@ -66,27 +66,6 @@ def test_render_basic_markdown():
     assert "italic" in html_body.lower()
 
 
-def test_render_with_mathjax():
-    """Test markdown rendering with MathJax/LaTeX support."""
-    text = "$$E = mc^2$$"
-    html_body = _render_markdown(text, enable_mathjax=True)
-    assert "arithmatex" in html_body or "MathJax" in html_body
-
-
-def test_render_without_mathjax():
-    """Test markdown rendering without MathJax."""
-    text = "$$E = mc^2$$"
-    html_body = _render_markdown(text, enable_mathjax=False)
-    assert "mathjax" not in html_body.lower()
-
-
-def test_render_with_pygments_disabled():
-    """Test markdown rendering with Pygments syntax highlighting disabled."""
-    text = "```python\nprint('hello')\n```"
-    html_body = _render_markdown(text, enable_pygments=False)
-    assert "pygments" not in html_body.lower()
-
-
 def test_fix_image_urls_relative_path():
     """Test fixing relative image URLs to file:// protocol."""
     html = '<img src="images/logo.png" alt="logo"/>'
@@ -135,7 +114,6 @@ def test_document_with_settings():
     """Test building HTML document with settings dict."""
     body = "<p>Test content</p>"
     settings = {
-        "enable_mathjax": True,
         "pygments_style": "github_dark",
         "meta": {"title": "Custom Title"},
     }
@@ -155,7 +133,7 @@ def test_render_function_returns_tuple():
 def test_complex_markdown():
     """Test rendering complex markdown with various features."""
     text = "# Document Title\n\nSome **bold** and *italic* text.\n\n1. First item\n2. Second item\n\n[Link text](https://example.com)\n\n| Table | Column |\n|-------|--------|\n| Row 1 | Data   |\n\n```python\ndef hello():\n    print('Hello, World!')\n```"
-    html_body = _render_markdown(text, enable_mathjax=False, enable_pygments=False)
+    html_body = _render_markdown(text)
     assert "<h1>" in html_body
     assert "bold" in html_body.lower()
     assert "item" in html_body.lower()
