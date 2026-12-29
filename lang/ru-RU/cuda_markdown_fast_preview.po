@@ -4,9 +4,9 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: 1.0\n"
-"POT-Creation-Date: 2026-12-29 11:36+0500\n"
-"PO-Revision-Date: 2026-12-29 11:36+0500\n"
+"Project-Id-Version: 2.1.0\n"
+"POT-Creation-Date: 2026-12-30 03:02+0500\n"
+"PO-Revision-Date: 2026-12-30 03:02+0500\n"
 "Last-Translator: ashed <ashed@ashed.com>\n"
 "Language-Team: Russian <LL@li.org>\n"
 "Language: ru\n"
@@ -15,23 +15,20 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
-#: __init__.py:204
+#: __init__.py:154
 msgid "Cannot create preview window"
 msgstr "Невозможно создать окно предпросмотра"
 
-#: __init__.py:263
-msgid "Cannot open settings"
-msgstr "Невозможно открыть настройки"
-
-#: __init__.py:132
+#: __init__.py:187
 msgid "No editor found"
 msgstr "Не найден редактор"
 
-#: __init__.py:373
-#: __init__.py:352
+#: __init__.py:361 __init__.py:340
 msgid "No selection found"
 msgstr "Не найдено выделение"
 
-#: __init__.py:142
-msgid "The editor is empty"
-msgstr "Редактор пуст"
+#~ msgid "Cannot open settings"
+#~ msgstr "Невозможно открыть настройки"
+
+#~ msgid "The editor is empty"
+#~ msgstr "Редактор пуст"

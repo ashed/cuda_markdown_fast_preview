@@ -1,5 +1,7 @@
 # Markdown Fast Preview Plugin
 
+author ashed <ashed@github.com>
+
 Markdown preview in an additional window without calling browser. Uses native `md_view` control renderer.
 
 ## Features
@@ -16,17 +18,14 @@ Markdown preview in an additional window without calling browser. Uses native `m
 - `Markdown Fast Preview → Preview` (Command palette or shortcut)
 - Preview entire current document
 
-### Context Menu
-- Right-click on markdown text → `Markdown Fast Preview → Preview Selection`
-- Preview selected text or word under cursor
-
 ### Keyboard Shortcut
 - Configure your own shortcut in CudaText preferences
 
 ## Configuration
 
 Settings located at:
-- `/home/ashed/.config/cudatext/settings/cuda_markdown_fast_preview.json`
+On Linux: /home/username/.config/cudatext/settings/
+On Windows: %APPDATA%\CudaText\settings\
 
 ### Default Settings
 
@@ -50,7 +49,7 @@ The plugin supports different monospace fonts depending on the operating system:
 
 Users can customize these in their settings file.
 
-## Markdown Extensions Supported
+## Markdown Extensions Supported (when Lazarus native markdown viewer md_view will support it)
 
 The following extensions are enabled by default:
 
@@ -64,11 +63,13 @@ The following extensions are enabled by default:
 - `toc` - Table of contents with IDs
 - `abbr` - Abbreviations
 
+Users can customize these in their settings file.
+
 ## Installation
 
 1. Copy plugin directory to CudaText plugins folder:
-   - Linux: `/home/ashed/.config/cudatext/plugins/`
-   - Windows: `%APPDATA%\CudaText\plugins\`
+   - Linux: `/home/username/.config/cudatext/py/`
+   - Windows: `%APPDATA%\CudaText\py\`
 
 2. Restart CudaText
 
@@ -78,7 +79,6 @@ The following extensions are enabled by default:
 
 1. Open a Markdown file (`.md`, `.markdown`, `.mdown`)
 2. Run command: `Markdown Fast Preview → Preview`
-   - Or use context menu: Right-click → `Markdown Fast Preview → Preview`
    - Or use keyboard shortcut (if configured)
 3. Preview window opens as non-modal dialog
 4. Window can be moved to 2nd monitor or split between monitors
@@ -89,9 +89,22 @@ The following extensions are enabled by default:
 Default keybindings can be configured in:
 - CudaText → Preferences → Menus → Markdown Fast Preview
 
-## License
+---
+
+## LICENSE
 
 MIT License - see LICENSE file for details.
+
+
+## AUTHOR
+
+ashed (https://github.com/ashed/cuda_markdown_fast_preview)
+
+
+## REPORT ISSUES
+
+GitHub: https://github.com/ashed/cuda_markdown_fast_preview
+
 
 ## Version History
 

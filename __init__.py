@@ -7,10 +7,9 @@ Does not call browser - uses native md_view markdown viewer.
 from __future__ import annotations
 
 import os
-import sys
 import json
 from pathlib import Path
-from typing import Any, Dict, Optional  # Tuple not needed directly
+from typing import Any, Dict, Optional, Tuple
 
 from cudatext import *  # noqa: F401,F403
 
@@ -18,7 +17,7 @@ from cudatext import *  # noqa: F401,F403
 # Use PLUGIN_DIR from __file__
 # APP_DIR_SETTINGS is provided by from cudatext import * (value: 1)
 # Use app_path() to resolve the CudaText user settings directory
-# On Linux: /home/ashed/.config/cudatext/settings/
+# On Linux: /home/username/.config/cudatext/settings/
 # On Windows: %APPDATA%\CudaText\settings\
 SETTINGS_DIR = app_path(APP_DIR_SETTINGS)
 # Verify it's a valid, writable directory
@@ -30,20 +29,12 @@ SETTINGS_FILE = Path(SETTINGS_DIR) / "cuda_markdown_fast_preview.json"
 DEFAULT_SETTINGS_FILE = PLUGIN_DIR / "settings_default.json"
 
 
-# Ensure plugin dir is in sys.path for bundled packages
-if str(PLUGIN_DIR) not in sys.path:
-    sys.path.insert(0, str(PLUGIN_DIR))
-
-
 def _load_json(path: Path) -> Dict[str, Any]:
     """Load JSON file, return empty dict if not found."""
     if not path.is_file():
         return {}
-    try:
-        with path.open("r", encoding="utf-8-sig") as file_handle:
-            return json.load(file_handle)
-    except Exception:
-        return {}
+    with path.open("r", encoding="utf-8-sig") as file_handle:
+        return json.load(file_handle)
 
 
 def _save_json(path: Path, data: Dict[str, Any]) -> None:
@@ -86,16 +77,14 @@ def _deep_merge(base: Dict[str, Any], override: Dict[str, Any]) -> Dict[str, Any
     return result
 
 
-def _load_markdown_file(file_path: str, h_dlg: int) -> None:
-    """Load a markdown file into the md_view control.
-
-    Uses the native md_proc API (same as cuda_testing_dlg_proc pattern).
-    """
+def _load_markdown_editor(ed_self: Any, h_dlg: int) -> None:
+    """Load the current editor buffer directly into md_view - no temp files."""
     h_md = dlg_proc(h_dlg, DLG_CTL_HANDLE, name='markdown1')
-    if h_md:
-        # Set folder and load file using native md_proc
-        md_proc(h_md, MD_SET_FOLDER, os.path.dirname(file_path))
-        md_proc(h_md, MD_LOAD_FILE, file_path)
+    if not h_md:
+        return
+    fn = ed_self.get_prop(PROP_FN, '')
+    md_proc(h_md, MD_SET_FOLDER, os.path.dirname(fn) if fn else '')
+    md_proc(h_md, MD_LOAD_EDITOR, ed_self.get_prop(PROP_HANDLE_SELF))
 
 
 def _get_markdown_extensions() -> Tuple[list, dict, bool, bool]:
@@ -113,33 +102,15 @@ def _get_markdown_extensions() -> Tuple[list, dict, bool, bool]:
     return extensions, configs, enable_task_lists, enable_mermaid
 
 
-def run_preview(ed_self=None) -> None:
-    """Preview markdown in the md_view dlg_proc window.
+# Cached handle of the single preview dialog (created on first preview run).
+_H_DLG: Optional[int] = None
 
-    Uses the native md_view control's built-in markdown viewer.
-    Does not call browser - relies on md_view's built-in renderer.
-    """
-    if ed_self is None:
-        ed_self = ed  # ed is the global editor object in CudaText
 
-    if not ed_self:
-        msg_box(_("No editor found"), MB_OK + MB_ICONERROR)
-        return
-
-    # Get current editor text
-    try:
-        text = ed_self.get_text_all()
-    except Exception:  # pylint: disable=broad-except
-        text = ""
-
-    if not text.strip():
-        msg_box(_("The editor is empty"), MB_OK + MB_ICONINFORMATION)
-        return
-
-    # Create dialog
+def _create_preview_dialog() -> int:
+    """Create the preview dialog once and return its handle."""
     h_dlg = dlg_proc(0, DLG_CREATE)
     if not h_dlg:
-        return
+        return 0
 
     # Set dialog properties - non-modal, doesn't take focus
     # topmost=False lets CudaText window stay on top
@@ -168,38 +139,76 @@ def run_preview(ed_self=None) -> None:
             'font_name': 'Consolas',
             'font_size': 10,
         })
+        return h_dlg
 
-        # Load the markdown text into the md_view control
-        # Use a temporary file approach since md_view loads from files
-        tmp_dir = os.path.join(os.path.dirname(__file__), '.tmp_preview')
-        os.makedirs(tmp_dir, exist_ok=True)
+    # Fallback: try 'editor' control if md_view not available
+    n_ctl = dlg_proc(h_dlg, DLG_CTL_ADD, 'editor')
+    if n_ctl >= 0:
+        dlg_proc(h_dlg, DLG_CTL_PROP_SET, index=n_ctl, prop={
+            'name': 'md_view',
+            'align': ALIGN_CLIENT,
+        })
+        return h_dlg
 
-        # Use the editor's filename or create a temp named file
+    dlg_proc(h_dlg, DLG_FREE)
+    msg_box(_("Cannot create preview window"), MB_OK + MB_ICONERROR)
+    return 0
+
+
+def _set_markdown_text(text: str, ed_self: Any, h_dlg: int) -> None:
+    """Show in-memory markdown text in md_view (no temp files)."""
+    h_md = dlg_proc(h_dlg, DLG_CTL_HANDLE, name='markdown1')
+    if h_md:
         fn = ed_self.get_prop(PROP_FN, '')
-        if fn and os.path.isfile(fn):
-            # Use the actual file
-            _load_markdown_file(fn, h_dlg)
-        else:
-            # Write to temp file and load
-            tmp_fn = os.path.join(tmp_dir, 'preview.md')
-            with open(tmp_fn, 'w', encoding='utf-8') as file_handle:
-                file_handle.write(text)
-            _load_markdown_file(tmp_fn, h_dlg)
+        md_proc(h_md, MD_SET_FOLDER, os.path.dirname(fn) if fn else '')
+        md_proc(h_md, MD_SET_TEXT, text)
     else:
-        # Fallback: try 'editor' control if md_view not available
-        n_ctl = dlg_proc(h_dlg, DLG_CTL_ADD, 'editor')
-        if n_ctl >= 0:
-            dlg_proc(h_dlg, DLG_CTL_PROP_SET, index=n_ctl, prop={
-                'name': 'md_view',
-                'align': ALIGN_CLIENT,
-                'val': text,
-            })
-        else:
-            msg_box(_("Cannot create preview window"), MB_OK + MB_ICONERROR)
-            return
+        # Editor fallback control
+        dlg_proc(h_dlg, DLG_CTL_PROP_SET, name='md_view', prop={'val': text})
+
+
+def _get_preview_dialog() -> int:
+    """Return cached preview dialog handle, creating it on first use."""
+    global _H_DLG
+    if _H_DLG is None:
+        _H_DLG = _create_preview_dialog()
+    return _H_DLG
+
+
+def run_preview(ed_self=None) -> None:
+    """Preview the current editor buffer in the md_view dlg_proc window.
+
+    Uses MD_LOAD_EDITOR directly - no get_text_all(), no temp files.
+    """
+    if ed_self is None:
+        ed_self = ed  # ed is the global editor object in CudaText
+
+    if not ed_self:
+        msg_box(_("No editor found"), MB_OK + MB_ICONERROR)
+        return
+
+    h_dlg = _get_preview_dialog()
+    if not h_dlg:
+        return
+
+    # Refresh the preview from the live editor buffer
+    _load_markdown_editor(ed_self, h_dlg)
 
     # Show as non-modal - returns immediately, doesn't take focus
     # User can place this window on 2nd monitor or split between monitors
+    dlg_proc(h_dlg, DLG_SHOW_NONMODAL)
+
+
+def run_preview_text(text: str, ed_self=None) -> None:
+    """Preview arbitrary markdown text (e.g. selection) without temp files."""
+    if not text or not text.strip():
+        return
+    if ed_self is None:
+        ed_self = ed
+    h_dlg = _get_preview_dialog()
+    if not h_dlg:
+        return
+    _set_markdown_text(text, ed_self, h_dlg)
     dlg_proc(h_dlg, DLG_SHOW_NONMODAL)
 
 
@@ -251,10 +260,7 @@ class Command:
     def config(self) -> None:
         """Open plugin settings dialog."""
         # Open the settings file in a CudaText tab
-        try:
-            file_open(str(SETTINGS_FILE))
-        except Exception:
-            msg_box(_("Cannot open settings"), MB_OK + MB_ICONERROR)
+        file_open(str(SETTINGS_FILE))
 
     def on_change_slow(self, ed_self: Any) -> None:
         """Called on editor text change pause - no auto-reload for fast preview."""
@@ -284,59 +290,44 @@ class Command:
 
         Trigger the markdown preview when context menu action is performed.
         """
-        try:
-            self.run()
-        except Exception as e:
-            # Log error but don't crash the plugin
-            import traceback
-            traceback.print_exc()
+        self.run()
 
     def on_click_right(self, ed_self, state) -> None:  # pylint: disable=W0613
         """Called on right-click context menu.
 
         Shows markdown preview in the additional window from context menu.
         """
-        # Initialize context menu (remove menu_inited restriction - work every click)
-        menu_proc('text', MENU_ADD, caption='-')
-        context_menu_id = menu_proc('text', MENU_ADD, caption='Markdown Fast Preview')
-        menu_proc(context_menu_id, MENU_ADD, command='cuda_markdown_fast_preview.run', caption='Preview')
-        menu_proc(context_menu_id, MENU_ADD, command='cuda_markdown_fast_preview.run_sel', caption='Preview Selection')
+        # Context menu "Markdown Fast Preview -> Preview / Preview Selection" disabled
+        # menu_proc('text', MENU_ADD, caption='-')
+        # context_menu_id = menu_proc('text', MENU_ADD, caption='Markdown Fast Preview')
+        # menu_proc(context_menu_id, MENU_ADD, command='cuda_markdown_fast_preview.run', caption='Preview')
+        # menu_proc(context_menu_id, MENU_ADD, command='cuda_markdown_fast_preview.run_sel', caption='Preview Selection')
         # Show preview
-        try:
-            # Get selected text or word under cursor
-            s_sel = ed_self.get_text_sel()
-            if not s_sel.strip():
-                # Get word under cursor
-                inf = ed_self.get_carets()[0]
-                x0, y0 = inf[0], inf[1]
-                text = ed_self.get_text_line(y0)
-                if x0 < len(text):
-                    # Simple word extraction - supports English, Cyrillic, French, Spanish, German
-                    chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
-                    chars += 'абвгдеёжзийклмнопрстуфхцчшщъыьэюяАБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ'
-                    chars += 'éèêëàâäèéêïîôùûüÿÑñÇçÀÉÈÊËÀÉÈÊË'
-                    chars += 'áéíóúñüÁÉÍÓÚÑÜ'
-                    chars += 'äöüßÄÖÜ'
-                    x1 = x0
-                    while x1 > 0 and text[x1 - 1] in chars:
-                        x1 -= 1
-                    x2 = x0
-                    while x2 < len(text) and text[x2] in chars:
-                        x2 += 1
-                    s_sel = text[x1:x2]
+        # Get selected text or word under cursor
+        s_sel = ed_self.get_text_sel()
+        if not s_sel.strip():
+            # Get word under cursor
+            inf = ed_self.get_carets()[0]
+            x0, y0 = inf[0], inf[1]
+            text = ed_self.get_text_line(y0)
+            if x0 < len(text):
+                # Simple word extraction - supports English, Cyrillic, French, Spanish, German
+                chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
+                chars += 'абвгдеёжзийклмнопрстуфхцчшщъыьэюяАБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ'
+                chars += 'éèêëàâäèéêïîôùûüÿÑñÇçÀÉÈÊËÀÉÈÊË'
+                chars += 'áéíóúñüÁÉÍÓÚÑÜ'
+                chars += 'äöüßÄÖÜ'
+                x1 = x0
+                while x1 > 0 and text[x1 - 1] in chars:
+                    x1 -= 1
+                x2 = x0
+                while x2 < len(text) and text[x2] in chars:
+                    x2 += 1
+                s_sel = text[x1:x2]
 
-            if s_sel and s_sel.strip():
-                # Preview selection - save original, set selection, preview, restore
-                original_text = ed_self.get_text_all()
-                ed_self.set_text(s_sel)
-                try:
-                    run_preview(ed_self)
-                finally:
-                    ed_self.set_text(original_text)
-        except Exception as e:
-            # Log error during preview
-            import traceback
-            traceback.print_exc()
+        if s_sel and s_sel.strip():
+            # Preview selection in-memory, without changing the editor or temp files
+            run_preview_text(s_sel, ed_self)
 
     def run_sel(self) -> None:
         """Preview selected text/word from editor."""
@@ -369,10 +360,5 @@ class Command:
             # Use translation function or string directly
             msg_box(_("No selection found"), MB_OK + MB_ICONINFORMATION)
             return
-        # Temporarily set editor content to selection, preview, then restore
-        original_text = ed.get_text_all()
-        ed.set_text_all(ed_sel)
-        try:
-            run_preview(ed)
-        finally:
-            ed.set_text_all(original_text)  # pylint: disable=W0107
+        # Preview selection in-memory, without changing the editor or temp files
+        run_preview_text(ed_sel, ed)

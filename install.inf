@@ -23,13 +23,17 @@ section=events
 events=on_change_slow,on_save,on_close
 lexers=Markdown
 
-[item4]
-section=events
-events=on_lexer,on_menu,on_click_right
-lexers=Markdown
+; [item4]
+; section=events
+; events=on_menu,on_click_right
+; lexers=Markdown
 
-# [item5]
-# section=commands
-# caption=Markdown Fast Preview\Preview (Context)
-# method=run
-# lexers=Markdown
+[item5]
+section=events
+events=on_lexer
+
+; [item6]
+; section=commands
+; caption=Markdown Fast Preview\Preview (Context)
+; method=run
+; lexers=Markdown

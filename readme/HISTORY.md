@@ -1,25 +1,41 @@
 # Markdown Fast Preview Plugin - History
 
+## Version 2.1.0 (2026-12-30)
+- del: all try/except blocks from /cuda_markdown_fast_preview/__init__.py — they hid error codes. Removed 5 except handlers:
+- del: _load_json() — direct path.open(...) / json.load(...), still returns {} only when the file does not exist
+- del: run_preview() — get_text_all() guard
+- del: Command.config() — file_open() guard
+- del: Command.on_menu() — self.run() guard with traceback.print_exc()
+- del: Command.on_click_right() — outer guard with traceback.print_exc() (body de-indented)
+- del: Kept only try/finally blocks (no except, errors re-raised). py_compile passed.
+- del: import sys and sys.path.insert from both installed and source __init__.py (CudaText rule: use from . import modulename for sibling modules; none needed). Standalone test_plugin.py and run_tests.py keep sys.path.insert for out-of-CudaText runs. No sys. left in either __init__.py; py_compile passed.
+* fix: install.inf on_lexer event section in both installed and source copies — on_lexer does not support lexers=Markdown. Split into: [item3] on_change_slow,on_save,on_close + lexers=Markdown; [item4] on_menu,on_click_right + lexers=Markdown; new [item5] events=on_lexer with no lexers= (matching cuda_csv_hilite); # [item6] commented-out Preview (Context) in source. on_lexer() in __init__.py stays pass (no auto-open).
++ add: the preview dialog only once (DLG_CREATE) — added cached _H_DLG: Optional[int] = None, _create_preview_dialog() (dialog properties topmost=False, taskbar=2, vis=True, autosize=False; md_view control markdown1, ALIGN_CLIENT, Consolas 10; fallback editor control; on total failure DLG_FREE + msg_box) and _get_preview_dialog(). Subsequent runs only call DLG_SHOW_NONMODAL. Mock check: 3 runs → 1 DLG_CREATE, 3 DLG_SHOW_NONMODAL.
++ fix: replace MD_LOAD_FILE, ed.get_text_all() and temp files with MD_LOAD_EDITOR / MD_SET_TEXT — verified constants in /cudatext.py (MD_LOAD_EDITOR=3, MD_SET_FOLDER=5, MD_SET_TEXT=1, MD_LOAD_FILE=2) and CudaText usage examples. New _load_markdown_editor() calls MD_SET_FOLDER + MD_LOAD_EDITOR on PROP_HANDLE_SELF; run_preview() no longer reads text or creates temp files. Added run_preview_text() + _set_markdown_text() (MD_SET_TEXT) for selection preview; on_click_right() and run_sel() use it with no editor mutation/restoration. Mock check: 1 DLG_CREATE, 3 SHOW_NONMODAL, 2 MD_LOAD_EDITOR, 1 MD_SET_TEXT, 0 MD_LOAD_FILE; get_text_all/set_text/set_text_all forbidden.
++ check: Python 3.8 annotation compatibility + missing Tuple import — from __future__ import annotations (PEP 563) stringifies annotations; no PEP 585/604 syntax; ast.parse(feature_version=(3, 8)) and py_compile pass on all five plugin files. Fixed from typing import Any, Dict, Optional, Tuple in both __init__.py copies (_get_markdown_extensions() returns Tuple[list, dict, bool, bool]), resolving typing.get_type_hints() / mypy / pyright NameError. Windows CudaText bundles Python 3.8; Windows 10 has no system Python; Linux here uses Python 3.11.2.
++ add: context menu commands Preview, Preview Selection
+
+
 ## Version 2.0.0 (2026-12-29)
 ### Added
-- Full plugin implementation with all required files
-- Native md_view renderer (no browser dependency)
-- `topmost=False` for monitor placement flexibility
-- Context menu: "Preview" and "Preview Selection"
-- Word extraction for 5 languages (English, Cyrillic, French, Spanish, German)
-- 17/17 unit tests pass
-- Settings initialization via deep merge in Command.__init__()
-- ImportError fixed using APP_DIR_SETTINGS from cudatext import *
-- Pylint errors resolved with .pylintrc configuration
-- test_plugin.py rewritten to run outside CudaText
-- on_lexer() changed to 'pass' (no auto-open per user request)
-- 'Preview (Context)' and 'Preview Selection' commands commented out in install.inf
-- Plugin window settings: topmost=False, taskbar=2, non-modal
-- OS-specific font substitutions (Windows/Consolas, Linux/DejaVu Sans Mono, macOS/Menlo)
-- Enhanced markdown extensions: tables, footnotes, task lists, mermaid, codehilite, toc, abbr
++ add: Full plugin implementation with all required files
++ add: Native md_view renderer (no browser dependency)
++ add: `topmost=False` for monitor placement flexibility
++ add: Context menu: "Preview" and "Preview Selection"
++ add: Word extraction for 5 languages (English, Cyrillic, French, Spanish, German)
++ add: 17/17 unit tests pass
++ add: Settings initialization via deep merge in Command.__init__()
++ add: ImportError fixed using APP_DIR_SETTINGS from cudatext import *
++ add: Pylint errors resolved with .pylintrc configuration
++ add: test_plugin.py rewritten to run outside CudaText
++ add: on_lexer() changed to 'pass' (no auto-open per user request)
++ add: 'Preview (Context)' and 'Preview Selection' commands commented out in install.inf
++ add: Plugin window settings: topmost=False, taskbar=2, non-modal
++ add: OS-specific font substitutions (Windows/Consolas, Linux/DejaVu Sans Mono, macOS/Menlo)
++ add: Enhanced markdown extensions: tables, footnotes, task lists, mermaid, codehilite, toc, abbr
 
 ## Version 1.0.0 (2026-12-28)
 ### Initial Release
-- Basic markdown preview functionality
-- Settings file configuration
-- Basic markdown extensions support
++ add: Basic markdown preview functionality
++ add: Settings file configuration
++ add: Basic markdown extensions support
