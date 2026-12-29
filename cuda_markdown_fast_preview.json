@@ -1,0 +1,80 @@
+{
+    "parser": "markdown",
+    "enable_mathjax": true,
+    "html_simple": false,
+    "pygments_style": "github_dynamic",
+    "pygments_styles": [
+        "github_dynamic",
+        "friendly",
+        "monokai",
+        "native",
+        "borland",
+        "vs",
+        "tango",
+        "emacs",
+        "default",
+        "fruity",
+        "solarized light",
+        "solarized dark",
+        "pastie",
+        "paraiso light",
+        "paraiso dark"
+    ],
+    "theme": "auto",
+    "themes": [
+        "auto",
+        "light",
+        "dark",
+        "cursor",
+        "monokai",
+        "vim",
+        "vs",
+        "github",
+        "solarized light",
+        "solarized dark",
+        "dracula",
+        "night owl",
+        "github dark dimmer"
+    ],
+    "enable_autoreload": false,
+    "image_path_conversion": "absolute",
+    "dialog_caption": "Markdown Fast Preview",
+    "dialog_x": 100,
+    "dialog_y": 100,
+    "dialog_width": 800,
+    "dialog_height": 600,
+    "dialog_border": true,
+    "dialog_topmost": false,
+    "dialog_vis": true,
+    "dialog_autosize": false,
+    "dialog_taskbar": 2,
+    "md_view_font_name": "Consolas",
+    "md_view_font_size": 10,
+    "md_view_font_windows": "Consolas",
+    "md_view_font_linux": "DejaVu Sans Mono",
+    "md_view_font_macos": "Menlo",
+    "markdown_extensions": [
+        "tables",
+        "fenced_code_attributes",
+        "footnotes",
+        "cuddled_code_blocks",
+        "task_lists",
+        "mermaid",
+        "codehilite",
+        "toc",
+        "abbr"
+    ],
+    "markdown_extensions_config": {
+        "footnotes": {
+            "replace": 2,
+            "marker": "superscript"
+        },
+        "task_lists": {
+            "render_task_lists": true
+        },
+        "mermaid": {
+            "theme": "default",
+            "css_url": ""
+        }
+    }
+}

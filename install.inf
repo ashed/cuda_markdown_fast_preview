@@ -1,0 +1,35 @@
+[info]
+title=Markdown Fast Preview
+desc=Markdown preview in additional window without browser
+type=cudatext-plugin
+subdir=cuda_markdown_fast_preview
+api=1.0.483
+homepage=https://github.com/cudatext/cuda_markdown_fast_preview
+
+[item1]
+section=commands
+caption=Markdown Fast Preview\Preview
+method=run
+lexers=Markdown
+
+[item2]
+section=commands
+caption=Markdown Fast Preview\Preview Settings
+method=config
+lexers=Markdown
+
+[item3]
+section=events
+events=on_change_slow,on_save,on_close
+lexers=Markdown
+
+[item4]
+section=events
+events=on_lexer,on_menu,on_click_right
+lexers=Markdown
+
+# [item5]
+# section=commands
+# caption=Markdown Fast Preview\Preview (Context)
+# method=run
+# lexers=Markdown

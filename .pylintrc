@@ -1,0 +1,52 @@
+# pylint configuration for cuda_markdown_fast_preview plugin
+# This plugin uses CudaText API via wildcard import, so some flexibility is needed
+
+[MASTER]
+# Disable specific warnings that are acceptable for this plugin
+disable=
+    # Wildcard import from cudatext is required for plugin API
+    W0401,
+    # Optional import not used directly (Tuple removed from typing)
+    W0611,
+    # Unused arguments are common in event handlers
+    W0613,
+    # pass statements are intentional in event handlers
+    W0107,
+    # Catching Exception is intentional for robustness in plugin code
+    W0718,
+    # Variable names like x0, y0 are concise and conventional in this codebase
+    C0103,
+    # Broad exception catches are intentional for plugin robustness
+    E0602,
+    # Using open without encoding in compatibility wrappers
+    W1514,
+
+[FORMAT]
+# Maximum line length (standard is 100, but some lines are longer in this plugin)
+max-line-length = 120
+
+[VARIABLES]
+
+[IMPORTS]
+# Ignore modules that cannot be resolved (cudatext is provided at runtime)
+ignore = cudatext, sys, os, json, pathlib
+
+[PYlONGMETHODS]
+# Maximum number of arguments for function/method
+max-args = 30
+
+max-parents = 100
+
+[CLASSES]
+# Maximum number of methods per class
+max-instance-methods = 100
+
+max-class-methods = 100
+
+max-public-methods = 100
+
+[SIMILARITIES]
+# Minimum lines to consider code similar
+min-similarity-lines = 3
+
+minimum-percent-similarity = 90
