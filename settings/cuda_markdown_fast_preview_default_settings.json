@@ -1,24 +1,4 @@
 {
-    "parser": "markdown",
-    "html_simple": false,
-    "pygments_style": "github_dynamic",
-    "pygments_styles": [
-        "github_dynamic",
-        "friendly",
-        "monokai",
-        "native",
-        "borland",
-        "vs",
-        "tango",
-        "emacs",
-        "default",
-        "fruity",
-        "solarized light",
-        "solarized dark",
-        "pastie",
-        "paraiso light",
-        "paraiso dark"
-    ],
     "theme": "auto",
     "themes": [
         "auto",
@@ -35,8 +15,6 @@
         "night owl",
         "github dark dimmer"
     ],
-    "enable_autoreload": false,
-    "image_path_conversion": "absolute",
     "dialog_caption": "Markdown Fast Preview",
     "dialog_x": 100,
     "dialog_y": 100,

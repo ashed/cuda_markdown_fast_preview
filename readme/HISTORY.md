@@ -1,5 +1,12 @@
 # Markdown Fast Preview Plugin - History
 
+## Version 2.1.1 (2026-12-30)
+- del: no auto-preview at all — CudaText hung on start because on_change_slow triggered run_preview (multiple preview windows) and on_tab_change re-rendered on tab switch
+- del: on_change_slow body → 'pass' (preview rendered on demand only, per user request)
+- del: on_tab_change method and its install.inf [item7] (events=on_tab_change)
+- del: refresh_after_tab_switch setting from all 4 settings JSONs (no longer used)
+- fix: install.inf [item3] events reduced to on_save,on_close
+
 ## Version 2.1.0 (2026-12-30)
 - del: all try/except blocks from /cuda_markdown_fast_preview/__init__.py — they hid error codes. Removed 5 except handlers:
 - del: _load_json() — direct path.open(...) / json.load(...), still returns {} only when the file does not exist
@@ -15,6 +22,7 @@
 + check: Python 3.8 annotation compatibility + missing Tuple import — from __future__ import annotations (PEP 563) stringifies annotations; no PEP 585/604 syntax; ast.parse(feature_version=(3, 8)) and py_compile pass on all five plugin files. Fixed from typing import Any, Dict, Optional, Tuple in both __init__.py copies (_get_markdown_extensions() returns Tuple[list, dict, bool, bool]), resolving typing.get_type_hints() / mypy / pyright NameError. Windows CudaText bundles Python 3.8; Windows 10 has no system Python; Linux here uses Python 3.11.2.
 - del: context menu commands Preview, Preview Selection
 - del: Enhanced markdown extensions: tables, footnotes, task lists, mermaid, codehilite, toc, abbr
+- del: preview_core.py, test_plugin.py, run_tests.py — obsolete HTML renderer, unused by __init__.py; removed together with the markdown/pygments imports they required (native md_view renders markdown, no HTML conversion).
 
 
 ## Version 2.0.0 (2026-12-29)

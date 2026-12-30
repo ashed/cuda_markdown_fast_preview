@@ -36,8 +36,9 @@ def _load_json(path: Path) -> Dict[str, Any]:
 
 
 def _copy_default_settings() -> None:
-    """Copy bundled default settings to profile dir when plugin is first installed."""
-    if SETTINGS_FILE.is_file():
+    """Copy bundled default settings to profile dir when missing or empty."""
+    data = _load_json(SETTINGS_FILE) if SETTINGS_FILE.is_file() else None
+    if data:
         return
     SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(DEFAULT_SETTINGS_FILE, SETTINGS_FILE)
@@ -169,6 +170,57 @@ def _get_preview_dialog() -> int:
     return _H_DLG
 
 
+def _get_preview_caption(ed_self: Any) -> str:
+    """Get caption for the preview dialog.
+
+    Shows the first heading (e.g. '# Title') of the file, or the first
+    line for unnamed buffers, or the file name without extension.
+    """
+    if ed_self is None:
+        return 'Markdown Fast Preview'
+    try:
+        fn = ed_self.get_prop(PROP_FN, '')
+    except Exception:  # pylint: disable=broad-except
+        fn = ''
+    if not fn:
+        # Unnamed buffer: use the first line
+        try:
+            line = ed_self.get_text_line(0)
+        except Exception:  # pylint: disable=broad-except
+            line = ''
+        line = (line or '').strip()
+        if not line:
+            return 'Markdown Fast Preview'
+        return line
+    # File-based: look for the first heading
+    try:
+        with open(fn, 'r', encoding='utf-8', errors='replace') as file_handle:
+            for line in file_handle:
+                s = line.strip()
+                if not s:
+                    continue
+                if s.startswith('#') and (len(s) < 2 or s[1] in ' \t'):
+                    # Heading: strip leading '#'s
+                    heading = s.lstrip('#').strip()
+                    if heading:
+                        return heading
+                    break
+                # First non-empty, non-heading line - stop scanning
+                break
+    except Exception:  # pylint: disable=broad-except
+        pass
+    # Fallback: file name without extension
+    base = os.path.basename(fn)
+    return os.path.splitext(base)[0] if base else 'Markdown Fast Preview'
+
+
+def _set_preview_cap(h_dlg: int, ed_self: Any) -> None:
+    """Update the preview dialog cap to reflect the current editor."""
+    if not h_dlg:
+        return
+    dlg_proc(h_dlg, DLG_PROP_SET, prop={'cap': _get_preview_caption(ed_self)})
+
+
 def run_preview(ed_self=None) -> None:
     """Preview the current editor buffer in the md_view dlg_proc window.
 
@@ -187,6 +239,7 @@ def run_preview(ed_self=None) -> None:
 
     # Refresh the preview from the live editor buffer
     _load_markdown_editor(ed_self, h_dlg)
+    _set_preview_cap(h_dlg, ed_self)
 
     # Show as non-modal - returns immediately, doesn't take focus
     # User can place this window on 2nd monitor or split between monitors
@@ -203,6 +256,7 @@ def run_preview_text(text: str, ed_self=None) -> None:
     if not h_dlg:
         return
     _set_markdown_text(text, ed_self, h_dlg)
+    _set_preview_cap(h_dlg, ed_self)
     dlg_proc(h_dlg, DLG_SHOW_NONMODAL)
 
 
@@ -231,12 +285,16 @@ class Command:
 
     def config(self) -> None:
         """Open plugin settings dialog."""
+        # Ensure default settings exist before opening the file
+        _copy_default_settings()
         # Open the settings file in a CudaText tab
         file_open(str(SETTINGS_FILE))
 
-    def on_change_slow(self, ed_self: Any) -> None:
-        """Called on editor text change pause - no auto-reload for fast preview."""
-        # Fast preview doesn't support auto-reload by design - user triggers manually
+    def on_change_slow(self, ed_self: Any = None) -> None:
+        """Called on editor text change pause.
+
+        Does NOT auto-preview - the preview is rendered on demand only.
+        """
         pass  # pylint: disable=W0107
 
     def on_save(self, ed_self: Any) -> None:

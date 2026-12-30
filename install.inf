@@ -20,7 +20,7 @@ lexers=Markdown
 
 [item3]
 section=events
-events=on_change_slow,on_save,on_close
+events=on_save,on_close
 lexers=Markdown
 
 ; [item4]
