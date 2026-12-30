@@ -1,11 +1,25 @@
 # Markdown Fast Preview Plugin - History
 
+## Version 2.1.2 (2026-12-30)
++ add: toggle_live_preview command — new install.inf [item3] 'Markdown Fast Preview\Toggle Live Preview' → method=toggle_live_preview (lexers=Markdown); events moved to [item4]
++ add: live_preview setting (default false) — gates on_change_slow live preview so preview only auto-updates when user enables it
++ add: fenced_hl_max_lines setting (default 500) — if ed.get_line_count() exceeds this, md_proc(..., MD_SET_FENCED_HL, False) before MD_LOAD_EDITOR; otherwise True
++ add: scroll position restore — MD_GET_SCROLL_Y before reload, MD_SET_SCROLL_Y after, so preview scroll is preserved on re-render
+* change: dialog cap uses PROP_TAB_TITLE (editor tab title) instead of scanning file headings — _set_preview_cap() reads editor tab title; _get_preview_caption() removed
+* change: run_preview_text() now delegates to _load_markdown_editor() via MD_LOAD_EDITOR; _set_markdown_text() removed entirely (no more MD_SET_TEXT, no fallback editor control)
+* change: on_change_slow re-enabled — calls run_preview() only when live_preview=true; no longer passes silently
+* change: run_sel() word extraction is Unicode-aware — new _is_word_char() using unicodedata.category() (categories L, N, M) supporting CJK ideographs, Arabic, Hebrew, Cyrillic, Devanagari and all scripts; hardcoded charset removed
++ add: settings seeding — _copy_default_settings() copies bundled default from plugin/settings/cuda_markdown_fast_preview_default_settings.json to profile dir settings/cuda_markdown_fast_preview.json on first run; existing user settings never overwritten
+* fix: DEFAULT_SETTINGS_FILE path — now PLUGIN_DIR / "settings" / "cuda_markdown_fast_preview_default_settings.json" (was pointing to root-level file that didn't exist)
+- del: all try/except blocks from __init__.py per user request — they mask error codes; direct json.load()/shutil.copyfile()/write calls instead
++ add: test_plugin.py — 39 unit tests covering _load_json, _save_json, _deep_merge, _get_settings, _is_word_char, run_sel word extraction (English/CJK/Arabic/Hebrew/punctuation/caret edge cases), _copy_default_settings, toggle_live_preview; py_compile and ast.parse(feature_version=(3, 8)) pass
+
 ## Version 2.1.1 (2026-12-30)
 - del: no auto-preview at all — CudaText hung on start because on_change_slow triggered run_preview (multiple preview windows) and on_tab_change re-rendered on tab switch
 - del: on_change_slow body → 'pass' (preview rendered on demand only, per user request)
 - del: on_tab_change method and its install.inf [item7] (events=on_tab_change)
 - del: refresh_after_tab_switch setting from all 4 settings JSONs (no longer used)
-- fix: install.inf [item3] events reduced to on_save,on_close
+* fix: install.inf [item3] events reduced to on_save,on_close
 
 ## Version 2.1.0 (2026-12-30)
 - del: all try/except blocks from /cuda_markdown_fast_preview/__init__.py — they hid error codes. Removed 5 except handlers:

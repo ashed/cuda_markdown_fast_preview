@@ -28,5 +28,7 @@
     "md_view_font_size": 10,
     "md_view_font_windows": "Consolas",
     "md_view_font_linux": "DejaVu Sans Mono",
-    "md_view_font_macos": "Menlo"
+    "md_view_font_macos": "Menlo",
+    "live_preview": false,
+    "fenced_hl_max_lines": 500
 }

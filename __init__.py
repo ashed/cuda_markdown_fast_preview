@@ -10,10 +10,12 @@ import os
 import platform
 import json
 import shutil
+import unicodedata
 from pathlib import Path
 from typing import Any, Dict, Optional
 
 from cudatext import *  # noqa: F401,F403
+from cudatext import _  # noqa: F401  # translation function (not imported by 'import *')
 
 
 # app_path(APP_DIR_SETTINGS) resolves CudaText's profile "settings" dir on all OSes:
@@ -42,6 +44,14 @@ def _copy_default_settings() -> None:
         return
     SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(DEFAULT_SETTINGS_FILE, SETTINGS_FILE)
+
+
+def _save_json(path: Path, data: Dict[str, Any]) -> None:
+    """Save JSON file with indent and trailing newline."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8") as file_handle:
+        json.dump(data, file_handle, indent=4)
+        file_handle.write("\n")
 
 
 def _get_settings() -> Dict[str, Any]:
@@ -76,6 +86,18 @@ def _deep_merge(base: Dict[str, Any], override: Dict[str, Any]) -> Dict[str, Any
     return result
 
 
+def _is_word_char(ch: str) -> bool:
+    """Return True if ``ch`` should be part of a "word" (Unicode-aware).
+
+    Includes letters from all scripts (Latin, CJK ideographs, Arabic,
+    Hebrew, Devanagari, etc.), numbers and combining marks. Excludes
+    punctuation, whitespace/separators and control characters so that
+    word extraction stops at punctuation but keeps CJK/RTL glyphs.
+    """
+    cat = unicodedata.category(ch)
+    return cat[0] in ('L', 'N', 'M')
+
+
 def _load_markdown_editor(ed_self: Any, h_dlg: int) -> None:
     """Load the current editor buffer directly into md_view - no temp files."""
     h_md = dlg_proc(h_dlg, DLG_CTL_HANDLE, name='markdown1')
@@ -83,6 +105,18 @@ def _load_markdown_editor(ed_self: Any, h_dlg: int) -> None:
         return
     fn = ed_self.get_prop(PROP_FN, '')
     md_proc(h_md, MD_SET_FOLDER, os.path.dirname(fn) if fn else '')
+
+    settings = _get_settings()
+    fenced_hl_max_lines = settings.get('fenced_hl_max_lines', 500)
+    try:
+        line_count = ed_self.get_line_count()
+    except Exception:  # pylint: disable=broad-except
+        line_count = 0
+    if line_count > fenced_hl_max_lines:
+        md_proc(h_md, MD_SET_FENCED_HL, False)
+    else:
+        md_proc(h_md, MD_SET_FENCED_HL, True)
+
     md_proc(h_md, MD_LOAD_EDITOR, ed_self.get_prop(PROP_HANDLE_SELF))
 
 
@@ -150,18 +184,6 @@ def _create_preview_dialog() -> int:
     return 0
 
 
-def _set_markdown_text(text: str, ed_self: Any, h_dlg: int) -> None:
-    """Show in-memory markdown text in md_view (no temp files)."""
-    h_md = dlg_proc(h_dlg, DLG_CTL_HANDLE, name='markdown1')
-    if h_md:
-        fn = ed_self.get_prop(PROP_FN, '')
-        md_proc(h_md, MD_SET_FOLDER, os.path.dirname(fn) if fn else '')
-        md_proc(h_md, MD_SET_TEXT, text)
-    else:
-        # Editor fallback control
-        dlg_proc(h_dlg, DLG_CTL_PROP_SET, name='md_view', prop={'val': text})
-
-
 def _get_preview_dialog() -> int:
     """Return cached preview dialog handle, creating it on first use."""
     global _H_DLG
@@ -170,61 +192,25 @@ def _get_preview_dialog() -> int:
     return _H_DLG
 
 
-def _get_preview_caption(ed_self: Any) -> str:
-    """Get caption for the preview dialog.
-
-    Shows the first heading (e.g. '# Title') of the file, or the first
-    line for unnamed buffers, or the file name without extension.
-    """
-    if ed_self is None:
-        return 'Markdown Fast Preview'
-    try:
-        fn = ed_self.get_prop(PROP_FN, '')
-    except Exception:  # pylint: disable=broad-except
-        fn = ''
-    if not fn:
-        # Unnamed buffer: use the first line
-        try:
-            line = ed_self.get_text_line(0)
-        except Exception:  # pylint: disable=broad-except
-            line = ''
-        line = (line or '').strip()
-        if not line:
-            return 'Markdown Fast Preview'
-        return line
-    # File-based: look for the first heading
-    try:
-        with open(fn, 'r', encoding='utf-8', errors='replace') as file_handle:
-            for line in file_handle:
-                s = line.strip()
-                if not s:
-                    continue
-                if s.startswith('#') and (len(s) < 2 or s[1] in ' \t'):
-                    # Heading: strip leading '#'s
-                    heading = s.lstrip('#').strip()
-                    if heading:
-                        return heading
-                    break
-                # First non-empty, non-heading line - stop scanning
-                break
-    except Exception:  # pylint: disable=broad-except
-        pass
-    # Fallback: file name without extension
-    base = os.path.basename(fn)
-    return os.path.splitext(base)[0] if base else 'Markdown Fast Preview'
-
-
 def _set_preview_cap(h_dlg: int, ed_self: Any) -> None:
-    """Update the preview dialog cap to reflect the current editor."""
+    """Update the preview dialog cap to match the editor tab title."""
     if not h_dlg:
         return
-    dlg_proc(h_dlg, DLG_PROP_SET, prop={'cap': _get_preview_caption(ed_self)})
+    cap = 'Markdown Fast Preview'
+    try:
+        tab_title = ed_self.get_prop(PROP_TAB_TITLE, '')
+        if tab_title:
+            cap = tab_title
+    except Exception:  # pylint: disable=broad-except
+        pass
+    dlg_proc(h_dlg, DLG_PROP_SET, prop={'cap': cap})
 
 
 def run_preview(ed_self=None) -> None:
     """Preview the current editor buffer in the md_view dlg_proc window.
 
     Uses MD_LOAD_EDITOR directly - no get_text_all(), no temp files.
+    Scroll position is saved before and restored after the reload.
     """
     if ed_self is None:
         ed_self = ed  # ed is the global editor object in CudaText
@@ -237,9 +223,24 @@ def run_preview(ed_self=None) -> None:
     if not h_dlg:
         return
 
+    h_md = dlg_proc(h_dlg, DLG_CTL_HANDLE, name='markdown1')
+    scroll_y = 0
+    if h_md:
+        try:
+            scroll_y = md_proc(h_md, MD_GET_SCROLL_Y) or 0
+        except Exception:  # pylint: disable=broad-except
+            scroll_y = 0
+
     # Refresh the preview from the live editor buffer
     _load_markdown_editor(ed_self, h_dlg)
     _set_preview_cap(h_dlg, ed_self)
+
+    # Restore scroll position after reload
+    if h_md and scroll_y:
+        try:
+            md_proc(h_md, MD_SET_SCROLL_Y, scroll_y)
+        except Exception:  # pylint: disable=broad-except
+            pass
 
     # Show as non-modal - returns immediately, doesn't take focus
     # User can place this window on 2nd monitor or split between monitors
@@ -247,7 +248,11 @@ def run_preview(ed_self=None) -> None:
 
 
 def run_preview_text(text: str, ed_self=None) -> None:
-    """Preview arbitrary markdown text (e.g. selection) without temp files."""
+    """Preview markdown text (e.g. selection) in md_view (no temp files).
+
+    Sets the given ``text`` directly into md_view via MD_SET_TEXT, so only
+    the passed text is rendered — not the whole editor buffer.
+    """
     if not text or not text.strip():
         return
     if ed_self is None:
@@ -255,8 +260,29 @@ def run_preview_text(text: str, ed_self=None) -> None:
     h_dlg = _get_preview_dialog()
     if not h_dlg:
         return
-    _set_markdown_text(text, ed_self, h_dlg)
+
+    h_md = dlg_proc(h_dlg, DLG_CTL_HANDLE, name='markdown1')
+    scroll_y = 0
+    if h_md:
+        try:
+            scroll_y = md_proc(h_md, MD_GET_SCROLL_Y) or 0
+        except Exception:  # pylint: disable=broad-except
+            scroll_y = 0
+        fn = ed_self.get_prop(PROP_FN, '') if ed_self else ''
+        md_proc(h_md, MD_SET_FOLDER, os.path.dirname(fn) if fn else '')
+        # Fenced-block highlight: default ON for text preview
+        md_proc(h_md, MD_SET_FENCED_HL, True)
+        md_proc(h_md, MD_SET_TEXT, text)
+
     _set_preview_cap(h_dlg, ed_self)
+
+    # Restore scroll position after reload
+    if h_md and scroll_y:
+        try:
+            md_proc(h_md, MD_SET_SCROLL_Y, scroll_y)
+        except Exception:  # pylint: disable=broad-except
+            pass
+
     dlg_proc(h_dlg, DLG_SHOW_NONMODAL)
 
 
@@ -283,6 +309,20 @@ class Command:
         """Preview markdown in the md_view dlg_proc window."""
         run_preview(ed)
 
+    def toggle_live_preview(self) -> None:
+        """Toggle live preview on-the-fly.
+
+        Flips the 'live_preview' setting and persists it to the settings file.
+        When on, preview updates automatically on editor text-change pause.
+        """
+        settings = _get_settings()
+        current = bool(settings.get('live_preview', False))
+        new_value = not current
+        settings['live_preview'] = new_value
+        _save_json(SETTINGS_FILE, settings)
+        state = "ON" if new_value else "OFF"
+        msg_box(_("Live Preview: {}").format(state), MB_OK + MB_ICONINFORMATION)
+
     def config(self) -> None:
         """Open plugin settings dialog."""
         # Ensure default settings exist before opening the file
@@ -293,9 +333,15 @@ class Command:
     def on_change_slow(self, ed_self: Any = None) -> None:
         """Called on editor text change pause.
 
-        Does NOT auto-preview - the preview is rendered on demand only.
+        Live-preview is rendered only when setting 'live_preview' is true
+        (off by default, to avoid auto-preview at startup).
         """
-        pass  # pylint: disable=W0107
+        if not _get_settings().get('live_preview', False):
+            return
+        if ed_self is None:
+            ed_self = ed
+        if ed_self:
+            run_preview(ed_self)
 
     def on_save(self, ed_self: Any) -> None:
         """Called on file save - no action needed."""
@@ -315,52 +361,30 @@ class Command:
         # User-triggered only - no automatic preview on lexer change
         pass  # pylint: disable=W0107
 
-    def on_menu(self, id_dlg: int, id_ctl: int, data: str = '', info: str = '') -> None:  # pylint: disable=W0613
-        """Called on context menu event.
-
-        Trigger the markdown preview when context menu action is performed.
-        """
-        self.run()
-
-    def on_click_right(self, ed_self, state) -> None:  # pylint: disable=W0613
-        """Called on right-click context menu.
-
-        Shows markdown preview in the additional window from context menu.
-        """
-        # Context menu "Markdown Fast Preview -> Preview / Preview Selection" disabled
-        # menu_proc('text', MENU_ADD, caption='-')
-        # context_menu_id = menu_proc('text', MENU_ADD, caption='Markdown Fast Preview')
-        # menu_proc(context_menu_id, MENU_ADD, command='cuda_markdown_fast_preview.run', caption='Preview')
-        # menu_proc(context_menu_id, MENU_ADD, command='cuda_markdown_fast_preview.run_sel', caption='Preview Selection')
-        # Show preview
-        # Get selected text or word under cursor
-        s_sel = ed_self.get_text_sel()
-        if not s_sel.strip():
-            # Get word under cursor
-            inf = ed_self.get_carets()[0]
-            x0, y0 = inf[0], inf[1]
-            text = ed_self.get_text_line(y0)
-            if x0 < len(text):
-                # Simple word extraction - supports English, Cyrillic, French, Spanish, German
-                chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
-                chars += 'абвгдеёжзийклмнопрстуфхцчшщъыьэюяАБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ'
-                chars += 'éèêëàâäèéêïîôùûüÿÑñÇçÀÉÈÊËÀÉÈÊË'
-                chars += 'áéíóúñüÁÉÍÓÚÑÜ'
-                chars += 'äöüßÄÖÜ'
-                x1 = x0
-                while x1 > 0 and text[x1 - 1] in chars:
-                    x1 -= 1
-                x2 = x0
-                while x2 < len(text) and text[x2] in chars:
-                    x2 += 1
-                s_sel = text[x1:x2]
-
-        if s_sel and s_sel.strip():
-            # Preview selection in-memory, without changing the editor or temp files
-            run_preview_text(s_sel, ed_self)
 
     def run_sel(self) -> None:
-        """Preview selected text/word from editor."""
+        """Preview selected text/word from editor in md_view.
+
+        Selection flow:
+          1. If a text selection exists, render it verbatim — this includes
+             all Unicode characters (Latin, CJK ideographs, Arabic, Hebrew,
+             emoji, symbols, etc.) exactly as selected.
+          2. Otherwise extract the word under the caret using Unicode-aware
+             boundaries: letters from all scripts (incl. CJK, Arabic,
+             Hebrew, Devanagari...), numbers and combining marks are part of
+             the word; punctuation and whitespace act as boundaries.
+
+        Rendering notes:
+          - md_view renders native markdown only. No extensions are
+            supported: tables, footnotes, task lists, mermaid diagrams,
+            codehilite, TOC, abbreviations, math, etc. appear as raw
+            markdown source.
+          - Non-ASCII characters (UTF-8) are rendered as-is by md_view;
+            double-width Asian glyphs may have imperfect advance width.
+          - Inline schemes (URLs) render as clickable links; markdown
+            image syntax ``![alt](url)`` renders as an image placeholder
+            or raw text depending on md_view capabilities.
+        """
         ed_sel = ed.get_text_sel()
         if not ed_sel.strip():
             # Get word under cursor
@@ -373,17 +397,15 @@ class Command:
             x0, y0 = inf[0], inf[1]  # pylint: disable=C0103
             text = ed.get_text_line(y0)
             if x0 < len(text):
-                # Simple word extraction - supports English, Cyrillic, French, Spanish, German
-                chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
-                chars += 'абвгдеёжзийклмнопрстуфхцчшщъыьэюяАБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ'
-                chars += 'éèêëàâäèéêïîôùûüÿÑñÇçÀÉÈÊËÀÉÈÊË'
-                chars += 'áéíóúñüÁÉÍÓÚÑÜ'
-                chars += 'äöüßÄÖÜ'
+                # Unicode-aware word extraction: includes letters from all
+                # scripts (Latin, CJK ideographs, Arabic, Hebrew, etc.),
+                # numbers and combining marks. Punctuation and whitespace
+                # act as word boundaries.
                 x1 = x0
-                while x1 > 0 and text[x1 - 1] in chars:
+                while x1 > 0 and _is_word_char(text[x1 - 1]):
                     x1 -= 1
                 x2 = x0
-                while x2 < len(text) and text[x2] in chars:
+                while x2 < len(text) and _is_word_char(text[x2]):
                     x2 += 1
                 ed_sel = text[x1:x2]
         if not ed_sel.strip():
