@@ -1,8 +1,9 @@
 # Markdown Fast Preview Plugin - History
 
 ## Version 2.1.2 (2026-12-30)
-+ add: toggle_live_preview command — new install.inf [item3] 'Markdown Fast Preview\Toggle Live Preview' → method=toggle_live_preview (lexers=Markdown); events moved to [item4]
++ add: toggle_live_preview command — new install.inf [item3] 'Markdown Fast Preview\Toggle Live Preview' → method=toggle_live_preview (lexers=Markdown); events moved to [item4]; when toggled ON immediately force-runs run_preview(ed) so current document is rendered without waiting for next text-change pause
 + add: live_preview setting (default false) — gates on_change_slow live preview so preview only auto-updates when user enables it
++ fix: ImportError on startup — `from cudatext import _` replaced with local `_` stub (identity function); CudaText's `cudatext.py` does not export `_`; plugin now loads cleanly on all events (on_lexer, on_save, on_change_slow, run)
 + add: fenced_hl_max_lines setting (default 500) — if ed.get_line_count() exceeds this, md_proc(..., MD_SET_FENCED_HL, False) before MD_LOAD_EDITOR; otherwise True
 + add: scroll position restore — MD_GET_SCROLL_Y before reload, MD_SET_SCROLL_Y after, so preview scroll is preserved on re-render
 * change: dialog cap uses PROP_TAB_TITLE (editor tab title) instead of scanning file headings — _set_preview_cap() reads editor tab title; _get_preview_caption() removed

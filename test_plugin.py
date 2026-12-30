@@ -47,7 +47,7 @@ _cudatext_stub.MD_SET_FENCED_HL = 14
 # msg_box constants
 _cudatext_stub.MB_OK = 0
 _cudatext_stub.MB_ICONERROR = 16
-_cudatext_stub.MB_ICONINFORMATION = 64
+_cudatext_stub.MB_ICONINFO = 64
 
 # Global editor object (stub)
 class _FakeEditor:

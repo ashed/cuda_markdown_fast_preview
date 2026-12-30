@@ -15,7 +15,12 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 from cudatext import *  # noqa: F401,F403
-from cudatext import _  # noqa: F401  # translation function (not imported by 'import *')
+
+# CudaText does not export a '_' translation function in this version.
+# Define a local stub: returns text unchanged (identity). CudaText may
+# replace this at runtime if it provides its own _() translation.
+def _(text: str) -> str:
+    return text
 
 
 # app_path(APP_DIR_SETTINGS) resolves CudaText's profile "settings" dir on all OSes:
@@ -314,6 +319,7 @@ class Command:
 
         Flips the 'live_preview' setting and persists it to the settings file.
         When on, preview updates automatically on editor text-change pause.
+        When turned on, immediately force-renders the current editor content.
         """
         settings = _get_settings()
         current = bool(settings.get('live_preview', False))
@@ -321,7 +327,10 @@ class Command:
         settings['live_preview'] = new_value
         _save_json(SETTINGS_FILE, settings)
         state = "ON" if new_value else "OFF"
-        msg_box(_("Live Preview: {}").format(state), MB_OK + MB_ICONINFORMATION)
+        msg_box(_("Live Preview: {}").format(state), MB_OK + MB_ICONINFO)
+        if new_value:
+            # Immediately force-render the current document
+            run_preview(ed)
 
     def config(self) -> None:
         """Open plugin settings dialog."""
@@ -391,7 +400,7 @@ class Command:
             carets = ed.get_carets()
             if not carets:
                 # Use translation function or string directly
-                msg_box(_("No selection found"), MB_OK + MB_ICONINFORMATION)
+                msg_box(_("No selection found"), MB_OK + MB_ICONINFO)
                 return
             inf = carets[0]
             x0, y0 = inf[0], inf[1]  # pylint: disable=C0103
@@ -410,7 +419,7 @@ class Command:
                 ed_sel = text[x1:x2]
         if not ed_sel.strip():
             # Use translation function or string directly
-            msg_box(_("No selection found"), MB_OK + MB_ICONINFORMATION)
+            msg_box(_("No selection found"), MB_OK + MB_ICONINFO)
             return
         # Preview selection in-memory, without changing the editor or temp files
         run_preview_text(ed_sel, ed)
