@@ -240,14 +240,6 @@ def run_preview_text(text: str, ed_self=None) -> None:
     dlg_proc(h_dlg, DLG_SHOW_NONMODAL)
 
 
-def _open(filename: str, *args, **kwargs):
-    return open(filename, *args, **kwargs)
-
-
-def _open_builtin(filename: str, *args, **kwargs):
-    return open(filename, *args, **kwargs)
-
-
 class Command:
     """CudaText command and event handlers for Markdown Fast Preview."""
 
@@ -322,6 +314,7 @@ class Command:
             run_preview(ed_self)
 
     def on_save(self, ed_self) -> None:
+        """Called on file save - no action needed."""
         pass
 
     def on_close(self, ed_self) -> None:

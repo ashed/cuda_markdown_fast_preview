@@ -5,6 +5,9 @@
 + change: DRY fenced_hl_max_lines — replaced if/else block with single `md_proc(h_md, MD_SET_FENCED_HL, line_count > opt_fenced_hl_max_lines)` call
 * change: settings simplified — deleted _get_settings() and _deep_merge(); all settings loaded once from JSON into global `opt_*` variables in Command.__init__(); no per-call settings re-read
 + add: on_close handles Markdown tab closure — saves dialog size/pos; if closing tab is MD and next active tab is also MD, shows preview for that tab; otherwise closes preview dialog
+- del: _open and _open_builtin — both were useless wrappers that just called open() directly with no added value.
++ change: on_save docstring — now reads "Called on file save - no action needed." instead of the misleading "Save options" (the body is just pass).
+
 
 ## Version 2.1.2 (2026-12-30)
 + add: toggle_live_preview command — new install.inf [item3] 'Markdown Fast Preview\Toggle Live Preview' → method=toggle_live_preview (lexers=Markdown); events moved to [item4]; when toggled ON immediately force-runs run_preview(ed) so current document is rendered without waiting for next text-change pause
