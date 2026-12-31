@@ -1,5 +1,11 @@
 # Markdown Fast Preview Plugin - History
 
+## Version 2.1.3 (2026-12-31)
++ add: save/restore dialog size and position — x, y, w, h saved on dialog close, restored on next dialog creation; persisted via global opt_dialog_x/y/width/height loaded from settings JSON
++ change: DRY fenced_hl_max_lines — replaced if/else block with single `md_proc(h_md, MD_SET_FENCED_HL, line_count > opt_fenced_hl_max_lines)` call
+* change: settings simplified — deleted _get_settings() and _deep_merge(); all settings loaded once from JSON into global `opt_*` variables in Command.__init__(); no per-call settings re-read
++ add: on_close handles Markdown tab closure — saves dialog size/pos; if closing tab is MD and next active tab is also MD, shows preview for that tab; otherwise closes preview dialog
+
 ## Version 2.1.2 (2026-12-30)
 + add: toggle_live_preview command — new install.inf [item3] 'Markdown Fast Preview\Toggle Live Preview' → method=toggle_live_preview (lexers=Markdown); events moved to [item4]; when toggled ON immediately force-runs run_preview(ed) so current document is rendered without waiting for next text-change pause
 + add: live_preview setting (default false) — gates on_change_slow live preview so preview only auto-updates when user enables it
