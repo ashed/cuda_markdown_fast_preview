@@ -134,15 +134,6 @@ def _create_preview_dialog() -> int:
         })
         return h_dlg
 
-    # Fallback: try 'editor' control
-    n_ctl = dlg_proc(h_dlg, DLG_CTL_ADD, 'editor')
-    if n_ctl >= 0:
-        dlg_proc(h_dlg, DLG_CTL_PROP_SET, index=n_ctl, prop={
-            'name': 'md_view',
-            'align': ALIGN_CLIENT,
-        })
-        return h_dlg
-
     dlg_proc(h_dlg, DLG_FREE)
     msg_box(_("Cannot create preview window"), MB_OK + MB_ICONERROR)
     return 0
@@ -173,8 +164,6 @@ def run_preview(ed_self=None) -> None:
     Uses MD_LOAD_EDITOR directly - no get_text_all(), no temp files.
     Scroll position is saved before and restored after the reload.
     """
-    if ed_self is None:
-        ed_self = ed
 
     if not ed_self:
         msg_box(_("No editor found"), MB_OK + MB_ICONERROR)
@@ -217,8 +206,6 @@ def run_preview_text(text: str, ed_self=None) -> None:
     """Preview markdown text (e.g. selection) in md_view (no temp files)."""
     if not text or not text.strip():
         return
-    if ed_self is None:
-        ed_self = ed
     h_dlg = _get_preview_dialog()
     if not h_dlg:
         return
@@ -308,10 +295,7 @@ class Command:
         """Called on editor text change pause - live preview only when enabled."""
         if not opt_live_preview:
             return
-        if ed_self is None:
-            ed_self = ed
-        if ed_self:
-            run_preview(ed_self)
+        run_preview(ed_self)
 
     def on_save(self, ed_self) -> None:
         """Called on file save - no action needed."""

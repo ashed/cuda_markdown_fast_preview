@@ -3,7 +3,7 @@ title=Markdown Fast Preview
 desc=Markdown preview in additional window without browser
 type=cudatext-plugin
 subdir=cuda_markdown_fast_preview
-api=1.0.483
+api=1.0.487
 homepage=https://github.com/cudatext/cuda_markdown_fast_preview
 
 [item1]

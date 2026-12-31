@@ -6,7 +6,10 @@
 * change: settings simplified — deleted _get_settings() and _deep_merge(); all settings loaded once from JSON into global `opt_*` variables in Command.__init__(); no per-call settings re-read
 + add: on_close handles Markdown tab closure — saves dialog size/pos; if closing tab is MD and next active tab is also MD, shows preview for that tab; otherwise closes preview dialog
 - del: _open and _open_builtin — both were useless wrappers that just called open() directly with no added value.
+- del: fallback 'editor' control in _create_preview_dialog — md_view is always available in CudaText 1.0.487+; no fallback needed.
+* fix: install.inf api version — 1.0.483 → 1.0.487
 + change: on_save docstring — now reads "Called on file save - no action needed." instead of the misleading "Save options" (the body is just pass).
+- del: all if ed_self is None: ed_self = ed checks removed. They add noise without providing real value since ed is always available as a global in CudaText plugins.
 
 
 ## Version 2.1.2 (2026-12-30)
