@@ -100,7 +100,7 @@ _H_DLG = None
 
 
 def _save_dialog_size_pos(h_dlg: int) -> None:
-    """Save current dialog x/y/w/h to global option variables."""
+    """Save current dialog x/y/w/h to global option variables and persist to JSON."""
     global opt_dialog_x, opt_dialog_y, opt_dialog_width, opt_dialog_height
     prop = dlg_proc(h_dlg, DLG_PROP_GET)
     if isinstance(prop, dict):
@@ -108,6 +108,13 @@ def _save_dialog_size_pos(h_dlg: int) -> None:
         opt_dialog_y = prop.get('y', opt_dialog_y)
         opt_dialog_width = prop.get('w', opt_dialog_width)
         opt_dialog_height = prop.get('h', opt_dialog_height)
+        # Persist immediately so next startup restores correct size/pos
+        data = _load_json(SETTINGS_FILE)
+        data['dialog_x'] = opt_dialog_x
+        data['dialog_y'] = opt_dialog_y
+        data['dialog_width'] = opt_dialog_width
+        data['dialog_height'] = opt_dialog_height
+        _save_json(SETTINGS_FILE, data)
 
 
 def _create_preview_dialog() -> int:
@@ -307,11 +314,14 @@ class Command:
         """Called on editor text change pause - live preview only when enabled."""
         if not opt_live_preview:
             return
+        if _H_DLG:
+            _save_dialog_size_pos(_H_DLG)
         run_preview(ed_self)
 
     def on_save(self, ed_self) -> None:
-        """Called on file save - no action needed."""
-        pass
+        """Called on file save - save dialog size/pos if preview is open."""
+        if _H_DLG:
+            _save_dialog_size_pos(_H_DLG)
 
     def on_close(self, ed_self) -> None:
         """Called on editor close - save dialog size/pos, close preview if no MD tabs."""

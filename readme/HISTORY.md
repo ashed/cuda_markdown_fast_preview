@@ -10,7 +10,7 @@
 - del: opt_dialog_autosize — autosize prop no longer applied.
 - del: unused opt_theme / opt_themes — were never read by any code.
 + add: Flicker fix — added `_is_dlg_visible(h_dlg)` helper; `DLG_SHOW_NONMODAL` is only called when the dialog is not already visible, so content updates silently without window flashing.
-+ add: `x`/`y`/`w`/`h` `save`/`restore` — `_save_dialog_size_pos()` saves geometry on `on_close()`, `_create_preview_dialog()` restores it on creation. Values persisted via settings JSON.
++ add: `x`/`y`/`w`/`h` `save`/`restore` — `_save_dialog_size_pos()` saves geometry on `on_close()`, `on_save()`, and `on_change_slow()` (when live_preview is ON), and persists immediately to settings JSON. `_create_preview_dialog()` restores it on creation.
 
 
 ## Version 2.1.3 (2026-12-31)
