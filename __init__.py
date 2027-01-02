@@ -253,6 +253,25 @@ def run_preview_text(text: str, ed_self=None) -> None:
         dlg_proc(h_dlg, DLG_SHOW_NONMODAL)
 
 
+def _check_preview_after_close(tag='', info='') -> None:
+    """Timer callback after a Markdown tab finished closing.
+
+    The next active tab is only known once the close completed, so this runs
+    deferred: refresh the preview for the newly active Markdown tab, or close
+    the preview dialog when no Markdown tabs remain.
+    """
+    global _H_DLG
+    if not _H_DLG:
+        return
+    if ed.get_prop(PROP_LEXER_FILE, '') == 'Markdown':
+        run_preview(ed)
+        return
+    if not any(Editor(h).get_prop(PROP_LEXER_FILE, '') == 'Markdown'
+               for h in ed_handles()):
+        dlg_proc(_H_DLG, DLG_FREE)
+        _H_DLG = None
+
+
 class Command:
     """CudaText command and event handlers for Markdown Fast Preview."""
 
@@ -324,30 +343,30 @@ class Command:
             _save_dialog_size_pos(_H_DLG)
 
     def on_close(self, ed_self) -> None:
-        """Called on editor close - save dialog size/pos, close preview if no MD tabs."""
-        global _H_DLG
-
-        # Save dialog size and position
+        """Called on editor close - save dialog size/pos, update/close preview."""
         if _H_DLG:
             _save_dialog_size_pos(_H_DLG)
 
-        # If closing tab is Markdown, check next active tab
-        is_md = ed_self.get_prop(PROP_LEXER_FILE, '') == 'Markdown'
-
-        if is_md and _H_DLG:
-            next_lexer = ed_self.get_prop(PROP_LEXER_FILE, '')
-
-            if next_lexer == 'Markdown':
-                # Next tab is MD - show preview for that tab
-                run_preview(ed_self)
-            else:
-                # No more MD tabs - close preview dialog
-                dlg_proc(_H_DLG, DLG_FREE)
-                _H_DLG = None
+        # ed_self is the editor being closed; the tab that gets activated next
+        # is only known after the close completes, so defer the re-check
+        # (one-shot timer).
+        if _H_DLG and ed_self.get_prop(PROP_LEXER_FILE, '') == 'Markdown':
+            timer_proc(TIMER_START_ONE, _check_preview_after_close, 100)
 
     def on_lexer(self, ed_self) -> None:
         """Called on lexer change - no auto-preview."""
         pass
+
+    def on_start2(self, ed_self=None) -> None:
+        """Called on CudaText startup, after session/command-line files are
+        loaded - auto-preview active Markdown tab if open.
+
+        Note: CudaText always calls on_start/on_start2 with ed_self=None
+        (they are app-level events without an editor), so the current editor
+        must be taken from the global 'ed' object.
+        """
+        if ed.get_prop(PROP_LEXER_FILE, '') == 'Markdown':
+            run_preview(ed)
 
     def run_sel(self) -> None:
         """Preview selected text/word from editor in md_view."""

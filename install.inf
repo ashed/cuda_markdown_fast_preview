@@ -26,7 +26,7 @@ lexers=Markdown
 
 [item4]
 section=events
-events=on_change_slow,on_save,on_close
+events=on_start2,on_change_slow,on_save,on_close
 lexers=Markdown
 
 [item5]

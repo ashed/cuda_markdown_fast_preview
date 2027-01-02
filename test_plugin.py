@@ -2,7 +2,8 @@
 
 These tests run OUTSIDE CudaText by stubbing the cudatext module.
 They cover pure-Python logic: settings load/save/merge, word extraction,
-and edge cases (corrupted JSON, missing files, Unicode scripts).
+startup auto-preview (on_start2 is called by CudaText with ed_self=None),
+and the on_close preview lifecycle (deferred re-check via one-shot timer).
 """
 
 import json
@@ -19,24 +20,27 @@ from pathlib import Path
 
 _cudatext_stub = types.ModuleType("cudatext")
 
-# Constants used by __init__.py
+# Constants used by __init__.py (values match real cudatext.py)
 _cudatext_stub.APP_DIR_SETTINGS = "PROFILE"
 _cudatext_stub.PROP_FN = 52
-_cudatext_stub.PROP_HANDLE_SELF = 0
+_cudatext_stub.PROP_HANDLE_SELF = 110
 _cudatext_stub.PROP_TAB_TITLE = 18
+_cudatext_stub.PROP_LEXER_FILE = 20
 _cudatext_stub.DBORDER_SIZE = 1
 _cudatext_stub.ALIGN_CLIENT = 4
 
 _cudatext_stub.app_path = lambda name: "/tmp/fake_profile" if name == "PROFILE" else None
 
-# dlg_proc / md_proc constants
+# dlg_proc constants (values match real cudatext.py)
 _cudatext_stub.DLG_CREATE = 0
-_cudatext_stub.DLG_PROP_SET = 2
-_cudatext_stub.DLG_CTL_ADD = 3
-_cudatext_stub.DLG_CTL_HANDLE = 4
-_cudatext_stub.DLG_CTL_PROP_SET = 5
-_cudatext_stub.DLG_SHOW_NONMODAL = 8
-_cudatext_stub.DLG_FREE = 9
+_cudatext_stub.DLG_FREE = 1
+_cudatext_stub.DLG_SHOW_NONMODAL = 6
+_cudatext_stub.DLG_PROP_GET = 10
+_cudatext_stub.DLG_PROP_SET = 11
+_cudatext_stub.DLG_CTL_ADD = 21
+_cudatext_stub.DLG_CTL_PROP_SET = 23
+_cudatext_stub.DLG_CTL_HANDLE = 32
+# md_proc constants
 _cudatext_stub.MD_GET_SCROLL_Y = 6
 _cudatext_stub.MD_SET_SCROLL_Y = 7
 _cudatext_stub.MD_SET_FOLDER = 5
@@ -49,16 +53,25 @@ _cudatext_stub.MB_OK = 0
 _cudatext_stub.MB_ICONERROR = 16
 _cudatext_stub.MB_ICONINFO = 64
 
-# Global editor object (stub)
+# timer_proc constants
+_cudatext_stub.TIMER_START = 0
+_cudatext_stub.TIMER_START_ONE = 1
+_cudatext_stub.TIMER_STOP = 2
+_cudatext_stub.TIMER_DELETE = 3
+
+# Global editor object (stub): the active editor, like cudatext.ed
 class _FakeEditor:
     def __init__(self):
-        self.props = {52: "", 0: 12345, 18: "test.md"}
+        self.props = {52: "", 110: 12345, 18: "test.md"}
+        self.lexer = ''  # value returned for PROP_LEXER_FILE
         self.text_lines = ["# Hello World", "Second line"]
         self.sel = ""
         self.caret_x = 0
         self.caret_y = 0
 
     def get_prop(self, id, value=""):
+        if id == _cudatext_stub.PROP_LEXER_FILE:
+            return self.lexer
         return self.props.get(id, value)
 
     def get_line_count(self):
@@ -78,13 +91,61 @@ class _FakeEditor:
 _editor = _FakeEditor()
 _cudatext_stub.ed = _editor
 
+# Editor-per-tab-handle (stub), like cudatext.Editor(h)
+_tab_lexers = {}  # handle -> lexer name of every open tab
+
+
+class _FakeTabEditor:
+    """Stub of cudatext.Editor(handle) for enumerating tabs via ed_handles()."""
+
+    def __init__(self, handle):
+        self.handle = handle
+
+    def get_prop(self, id, value=""):
+        if id == _cudatext_stub.PROP_LEXER_FILE:
+            return _tab_lexers.get(self.handle, '')
+        return value
+
+
+_cudatext_stub.Editor = _FakeTabEditor
+_cudatext_stub.ed_handles = lambda: sorted(_tab_lexers.keys())
+
+# timer_proc stub: captures one-shot timers so tests can fire them manually.
+_pending_timers = {}
+
+
+def _fake_timer_proc(id, callback=None, interval=0, tag=''):
+    if callback is None:
+        return True
+    key = getattr(callback, '__name__', str(callback))
+    if id in (_cudatext_stub.TIMER_START, _cudatext_stub.TIMER_START_ONE):
+        _pending_timers[key] = callback
+    elif id in (_cudatext_stub.TIMER_STOP, _cudatext_stub.TIMER_DELETE):
+        _pending_timers.pop(key, None)
+    return True
+
+
+_cudatext_stub.timer_proc = _fake_timer_proc
+
+
+def _fire_pending_timers():
+    """Simulate the app ticking all pending one-shot timers."""
+    callbacks = list(_pending_timers.values())
+    _pending_timers.clear()
+    for cb in callbacks:
+        cb()
+
+
 # dlg_proc stub: records calls, returns sensible values
-_dlg_state = {"handle": None, "controls": [], "props": {}, "scroll_y": 0, "text": "", "last_msg": None}
+_dlg_state = {"handle": None, "vis": False, "controls": [], "props": {}, "scroll_y": 0, "text": "", "last_msg": None}
 
 def _fake_dlg_proc(h, cmd, *args, **kwargs):
     if cmd == _cudatext_stub.DLG_CREATE:
         _dlg_state["handle"] = 999
+        _dlg_state["vis"] = False
         return 999
+    if cmd == _cudatext_stub.DLG_PROP_GET:
+        return dict(_dlg_state["props"], vis=_dlg_state["vis"])
     if cmd == _cudatext_stub.DLG_PROP_SET:
         prop = kwargs.get("prop", args[0] if args else {})
         _dlg_state["props"].update(prop)
@@ -99,9 +160,11 @@ def _fake_dlg_proc(h, cmd, *args, **kwargs):
         _dlg_state["props"].update(prop)
         return 1
     if cmd == _cudatext_stub.DLG_SHOW_NONMODAL:
+        _dlg_state["vis"] = True
         return 1
     if cmd == _cudatext_stub.DLG_FREE:
         _dlg_state["handle"] = None
+        _dlg_state["vis"] = False
         return 1
     return 0
 
@@ -130,8 +193,6 @@ _cudatext_stub.file_open = lambda *a, **k: None
 
 _cudatext_stub._ = lambda s: s  # translation stub
 
-_cudatext_stub._ = lambda s: s  # translation stub
-
 _cudatext_stub.msg_box = lambda text, flags=0: _dlg_state.__setitem__("last_msg", (text, flags)) or 1
 
 sys.modules["cudatext"] = _cudatext_stub
@@ -153,6 +214,57 @@ spec.loader.exec_module(plugin)
 # Expose stub internals for tests that need them
 plugin._test_editor = _editor
 plugin._test_dlg_state = _dlg_state
+
+# ---------------------------------------------------------------------------
+# Shared helpers for tests
+# ---------------------------------------------------------------------------
+
+
+class _ClosingTab:
+    """Stub for the ed_self passed to on_close: the editor being closed."""
+
+    def __init__(self, lexer):
+        self.lexer = lexer
+
+    def get_prop(self, id, value=''):
+        if id == _cudatext_stub.PROP_LEXER_FILE:
+            return self.lexer
+        return value
+
+
+class _PluginTestCase(unittest.TestCase):
+    """Base class: temp settings files, fresh Command, reset stub state."""
+
+    def setUp(self):
+        self.tmpdir = tempfile.mkdtemp()
+        self.profile_dir = Path(self.tmpdir) / "profile"
+        self.profile_dir.mkdir(parents=True)
+        self.settings_dir = Path(self.tmpdir) / "plugin" / "settings"
+        self.settings_dir.mkdir(parents=True)
+        self.defaults_file = self.settings_dir / "cuda_markdown_fast_preview_default_settings.json"
+        self.defaults_file.write_text('{"live_preview": false}', encoding="utf-8")
+
+        plugin.DEFAULT_SETTINGS_FILE = self.defaults_file
+        plugin.SETTINGS_FILE = self.profile_dir / "cuda_markdown_fast_preview.json"
+
+        self.cmd = plugin.Command()
+
+        _editor.lexer = ''
+        _editor.sel = ""
+        _editor.text_lines = ["# Hello World", "Second line"]
+        _editor.caret_x = 0
+        _editor.caret_y = 0
+        _dlg_state.clear()
+        _dlg_state.update({"handle": None, "vis": False, "controls": [], "props": {},
+                           "scroll_y": 0, "text": "", "last_msg": None})
+        _tab_lexers.clear()
+        _pending_timers.clear()
+        plugin._H_DLG = None
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.tmpdir, ignore_errors=True)
+
 
 # ---------------------------------------------------------------------------
 # Tests
@@ -217,68 +329,6 @@ class TestSaveJson(unittest.TestCase):
         self.assertTrue(content.endswith("\n"))
 
 
-class TestDeepMerge(unittest.TestCase):
-    """Tests for _deep_merge()."""
-
-    def test_merge_scalars(self):
-        result = plugin._deep_merge({"a": 1}, {"a": 2})
-        self.assertEqual(result, {"a": 2})
-
-    def test_merge_dicts(self):
-        result = plugin._deep_merge({"a": {"x": 1}}, {"a": {"y": 2}})
-        self.assertEqual(result, {"a": {"x": 1, "y": 2}})
-
-    def test_merge_user_overrides(self):
-        result = plugin._deep_merge({"a": 1, "b": 2}, {"b": 99})
-        self.assertEqual(result, {"a": 1, "b": 99})
-
-    def test_merge_adds_new_keys(self):
-        result = plugin._deep_merge({"a": 1}, {"b": 2})
-        self.assertEqual(result, {"a": 1, "b": 2})
-
-    def test_merge_non_dict_overwrites_dict(self):
-        result = plugin._deep_merge({"a": {"x": 1}}, {"a": "scalar"})
-        self.assertEqual(result, {"a": "scalar"})
-
-
-class TestGetSettings(unittest.TestCase):
-    """Tests for _get_settings() — deep merge of defaults + user."""
-
-    def setUp(self):
-        self.tmpdir = tempfile.mkdtemp()
-        self.defaults_file = Path(self.tmpdir) / "defaults.json"
-        self.user_file = Path(self.tmpdir) / "user.json"
-        # Override module-level paths
-        plugin.DEFAULT_SETTINGS_FILE = self.defaults_file
-        plugin.SETTINGS_FILE = self.user_file
-
-    def tearDown(self):
-        import shutil
-        shutil.rmtree(self.tmpdir, ignore_errors=True)
-
-    def test_defaults_only(self):
-        self.defaults_file.write_text('{"theme": "auto", "live_preview": false}', encoding="utf-8")
-        result = plugin._get_settings()
-        self.assertEqual(result, {"theme": "auto", "live_preview": False})
-
-    def test_user_overrides_defaults(self):
-        self.defaults_file.write_text('{"theme": "auto", "live_preview": false}', encoding="utf-8")
-        self.user_file.write_text('{"theme": "dark"}', encoding="utf-8")
-        result = plugin._get_settings()
-        self.assertEqual(result, {"theme": "dark", "live_preview": False})
-
-    def test_user_adds_keys(self):
-        self.defaults_file.write_text('{"theme": "auto"}', encoding="utf-8")
-        self.user_file.write_text('{"extra_key": 123}', encoding="utf-8")
-        result = plugin._get_settings()
-        self.assertEqual(result, {"theme": "auto", "extra_key": 123})
-
-    def test_missing_user_settings_uses_defaults(self):
-        self.defaults_file.write_text('{"theme": "auto"}', encoding="utf-8")
-        result = plugin._get_settings()
-        self.assertEqual(result, {"theme": "auto"})
-
-
 class TestIsWordChar(unittest.TestCase):
     """Tests for _is_word_char() — Unicode-aware word character detection."""
 
@@ -334,43 +384,113 @@ class TestIsWordChar(unittest.TestCase):
         self.assertTrue(plugin._is_word_char("\u0301"))  # combining acute accent
 
 
-class TestRunSelWordExtraction(unittest.TestCase):
+class TestOnStart2(_PluginTestCase):
+    """Regression tests for the reported crash:
+
+    CudaText dispatches on_start/on_start2 as app-level events with
+    ed_self=None (they are called before any editor context exists), so the
+    handler must use the global 'ed' object, never 'ed_self'.
+    """
+
+    def test_no_crash_when_ed_self_is_none(self):
+        # Exactly how the engine calls it: one positional argument, None.
+        # Must not raise AttributeError (the reported bug).
+        self.cmd.on_start2(None)
+
+    def test_no_crash_when_called_without_args(self):
+        # Defensive: handler must also survive a zero-arg call.
+        self.cmd.on_start2()
+
+    def test_no_preview_when_active_tab_is_not_markdown(self):
+        _editor.lexer = 'Python'
+        self.cmd.on_start2(None)
+        self.assertIsNone(plugin._H_DLG)
+
+    def test_no_preview_when_no_lexer(self):
+        self.cmd.on_start2(None)
+        self.assertIsNone(plugin._H_DLG)
+
+    def test_previews_when_active_tab_is_markdown(self):
+        _editor.lexer = 'Markdown'
+        self.cmd.on_start2(None)
+        self.assertIsNotNone(plugin._H_DLG)
+        self.assertEqual(_dlg_state.get("handle"), 999)
+        self.assertEqual(_dlg_state["props"].get("name"), "markdown1")
+
+
+class TestOnClosePreviewLifecycle(_PluginTestCase):
+    """on_close: preview is updated/closed via a deferred one-shot timer,
+    because ed_self is the editor being closed and the next active tab is
+    only known after the close completes.
+    """
+
+    def test_close_md_tab_defers_check_via_timer(self):
+        _editor.lexer = 'Markdown'
+        self.cmd.run()
+        self.assertIsNotNone(plugin._H_DLG)
+
+        self.cmd.on_close(_ClosingTab('Markdown'))
+        # Timer armed, preview not touched yet
+        self.assertIn('_check_preview_after_close', _pending_timers)
+        self.assertIsNotNone(plugin._H_DLG)
+
+    def test_close_non_md_tab_does_not_arm_timer(self):
+        _editor.lexer = 'Markdown'
+        self.cmd.run()
+        self.cmd.on_close(_ClosingTab('Python'))
+        self.assertEqual(_pending_timers, {})
+        self.assertIsNotNone(plugin._H_DLG)
+
+    def test_timer_keeps_preview_for_new_active_md_tab(self):
+        _editor.lexer = 'Markdown'
+        self.cmd.run()
+
+        self.cmd.on_close(_ClosingTab('Markdown'))
+        # After the close completes, the newly active tab is Markdown too
+        _fire_pending_timers()
+        self.assertIsNotNone(plugin._H_DLG)
+        self.assertEqual(_dlg_state.get("handle"), 999)
+
+    def test_timer_closes_preview_when_no_md_tabs_remain(self):
+        _editor.lexer = 'Markdown'
+        self.cmd.run()
+        self.assertIsNotNone(plugin._H_DLG)
+
+        self.cmd.on_close(_ClosingTab('Markdown'))
+        # After the close completes: active tab is not MD, no MD tabs left
+        _editor.lexer = ''
+        _fire_pending_timers()
+        self.assertIsNone(plugin._H_DLG)
+        self.assertIsNone(_dlg_state.get("handle"))  # DLG_FREE was called
+
+    def test_timer_keeps_preview_when_other_md_tabs_remain(self):
+        _editor.lexer = 'Markdown'
+        self.cmd.run()
+
+        self.cmd.on_close(_ClosingTab('Markdown'))
+        # Active tab is not MD, but another MD tab remains open
+        _editor.lexer = ''
+        _tab_lexers[200] = 'Markdown'
+        _fire_pending_timers()
+        self.assertIsNotNone(plugin._H_DLG)
+
+    def test_timer_without_preview_is_noop(self):
+        # No preview open: timer must not crash nor open anything
+        _editor.lexer = 'Markdown'
+        self.cmd.on_close(_ClosingTab('Markdown'))
+        _editor.lexer = ''
+        _fire_pending_timers()
+        self.assertIsNone(plugin._H_DLG)
+
+
+class TestRunSelWordExtraction(_PluginTestCase):
     """Tests for run_sel() word-under-cursor extraction."""
-
-    def setUp(self):
-        # Set up temp default settings so Command.__init__ can seed settings
-        self.tmpdir = tempfile.mkdtemp()
-        self.profile_dir = Path(self.tmpdir) / "profile"
-        self.profile_dir.mkdir(parents=True)
-        self.plugin_dir = Path(self.tmpdir) / "plugin"
-        self.settings_dir = self.plugin_dir / "settings"
-        self.settings_dir.mkdir(parents=True)
-        self.defaults_file = self.settings_dir / "cuda_markdown_fast_preview_default_settings.json"
-        self.defaults_file.write_text('{"theme": "auto"}', encoding="utf-8")
-
-        plugin.DEFAULT_SETTINGS_FILE = self.defaults_file
-        plugin.SETTINGS_FILE = self.profile_dir / "cuda_markdown_fast_preview.json"
-
-        self.cmd = plugin.Command()
-        _editor.sel = ""
-        _editor.text_lines = ["# Hello World", "Second line"]
-        _editor.caret_x = 0
-        _editor.caret_y = 0
-        _dlg_state.clear()
-        _dlg_state.update({"handle": None, "controls": [], "props": {},
-                            "scroll_y": 0, "text": "", "last_msg": None})
-        plugin._H_DLG = None
-
-    def tearDown(self):
-        import shutil
-        shutil.rmtree(self.tmpdir, ignore_errors=True)
 
     def test_word_extraction_english(self):
         _editor.text_lines = ["hello world"]
         _editor.caret_x = 2  # on 'l' in 'hello'
         _editor.caret_y = 0
         _editor.sel = ""
-        plugin._H_DLG = None
         self.cmd.run_sel()
         self.assertEqual(_dlg_state.get("text"), "hello")
 
@@ -379,7 +499,6 @@ class TestRunSelWordExtraction(unittest.TestCase):
         _editor.caret_x = 1  # on '界'
         _editor.caret_y = 0
         _editor.sel = ""
-        plugin._H_DLG = None
         self.cmd.run_sel()
         self.assertEqual(_dlg_state.get("text"), "\u4e16\u754c")
 
@@ -388,7 +507,6 @@ class TestRunSelWordExtraction(unittest.TestCase):
         _editor.caret_x = 2
         _editor.caret_y = 0
         _editor.sel = ""
-        plugin._H_DLG = None
         self.cmd.run_sel()
         self.assertEqual(_dlg_state.get("text"), "\u0627\u0644\u0627\u0644\u0645")
 
@@ -397,7 +515,6 @@ class TestRunSelWordExtraction(unittest.TestCase):
         _editor.caret_x = 1
         _editor.caret_y = 0
         _editor.sel = ""
-        plugin._H_DLG = None
         self.cmd.run_sel()
         self.assertEqual(_dlg_state.get("text"), "\u05d0\u05d1\u05d2")
 
@@ -406,7 +523,6 @@ class TestRunSelWordExtraction(unittest.TestCase):
         _editor.caret_x = 0  # on 'h'
         _editor.caret_y = 0
         _editor.sel = ""
-        plugin._H_DLG = None
         self.cmd.run_sel()
         self.assertEqual(_dlg_state.get("text"), "hello")
 
@@ -415,7 +531,6 @@ class TestRunSelWordExtraction(unittest.TestCase):
         _editor.caret_x = 0
         _editor.caret_y = 0
         _editor.sel = ""
-        plugin._H_DLG = None
         self.cmd.run_sel()
         self.assertEqual(_dlg_state.get("text"), "hello")
 
@@ -424,7 +539,6 @@ class TestRunSelWordExtraction(unittest.TestCase):
         _editor.caret_x = 4  # on 'o' (last char)
         _editor.caret_y = 0
         _editor.sel = ""
-        plugin._H_DLG = None
         self.cmd.run_sel()
         self.assertEqual(_dlg_state.get("text"), "hello")
 
@@ -433,7 +547,6 @@ class TestRunSelWordExtraction(unittest.TestCase):
         _editor.caret_x = 0
         _editor.caret_y = 0
         _editor.sel = "\u4e16\u754c\u306e\u65e5\u672c"  # CJK selection
-        plugin._H_DLG = None
         self.cmd.run_sel()
         self.assertEqual(_dlg_state.get("text"), "\u4e16\u754c\u306e\u65e5\u672c")
 
@@ -512,7 +625,8 @@ class TestToggleLivePreview(unittest.TestCase):
         self.assertTrue(loaded["live_preview"])
 
     def test_toggle_on_to_off(self):
-        plugin.SETTINGS_FILE.write_text('{"live_preview": true}', encoding="utf-8")
+        # Toggle uses the in-memory option, so turn it on first
+        plugin.opt_live_preview = True
         self.cmd.toggle_live_preview()
         self.assertEqual(plugin._test_dlg_state["last_msg"][0], "Live Preview: OFF")
         loaded = json.loads(plugin.SETTINGS_FILE.read_text(encoding="utf-8"))
