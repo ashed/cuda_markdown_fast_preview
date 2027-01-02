@@ -1,14 +1,31 @@
 # Markdown Fast Preview Plugin - History
 
+## Version 2.1.4 (2027-01-02)
++ fix: "Unknown picture extension" for SVG images — `_load_markdown_editor()` now reads the file from disk, pre-processes `![alt](file.svg)`, `![alt](file.svg "title")`, and `<img src="file.svg">` via `_preprocess_markdown()` (md_view native renderer doesn't support .svg), and loads via `MD_SET_TEXT` instead of `MD_LOAD_EDITOR`. Unnamed buffers fall back to `MD_LOAD_EDITOR`.
++ add: `import re`. Improved regex to handle SVG with title attributes and HTML tags.
++ fix: `fenced_hl_max_lines` logic fixed — `md_proc`(`h_md`, `MD_SET_FENCED_HL`, `line_count` <= `opt_fenced_hl_max_lines`) — syntax highlighting is ON when line count ≤ max, OFF when exceeding it.
+- del: `opt_dialog_border` — dialog always uses `DBORDER_SIZE` (resizable border on Win10), no longer reads/saves `dialog_border` from settings.
+- del: `opt_dialog_topmost` — topmost prop no longer applied, so preview dialog doesn't float above the main CudaText window.
+- del: opt_dialog_vis — dialog is visible by default; only `toggle_live_preview`, tab-switching, or tab-close hides/shows it.
+- del: opt_dialog_autosize — autosize prop no longer applied.
+- del: unused opt_theme / opt_themes — were never read by any code.
++ add: Flicker fix — added `_is_dlg_visible(h_dlg)` helper; `DLG_SHOW_NONMODAL` is only called when the dialog is not already visible, so content updates silently without window flashing.
++ add: `x`/`y`/`w`/`h` `save`/`restore` — `_save_dialog_size_pos()` saves geometry on `on_close()`, `_create_preview_dialog()` restores it on creation. Values persisted via settings JSON.
+
+
 ## Version 2.1.3 (2026-12-31)
 + add: save/restore dialog size and position — x, y, w, h saved on dialog close, restored on next dialog creation; persisted via global opt_dialog_x/y/width/height loaded from settings JSON
-+ change: DRY fenced_hl_max_lines — replaced if/else block with single `md_proc(h_md, MD_SET_FENCED_HL, line_count > opt_fenced_hl_max_lines)` call
++ change: DRY fenced_hl_max_lines — single `md_proc(h_md, MD_SET_FENCED_HL, line_count <= opt_fenced_hl_max_lines)` call (HL on when line count <= max)
 * change: settings simplified — deleted _get_settings() and _deep_merge(); all settings loaded once from JSON into global `opt_*` variables in Command.__init__(); no per-call settings re-read
 + add: on_close handles Markdown tab closure — saves dialog size/pos; if closing tab is MD and next active tab is also MD, shows preview for that tab; otherwise closes preview dialog
 - del: _open and _open_builtin — both were useless wrappers that just called open() directly with no added value.
 - del: fallback 'editor' control in _create_preview_dialog — md_view is always available in CudaText 1.0.487+; no fallback needed.
+- del: dialog_border, dialog_topmost, dialog_vis, dialog_autosize options — always use DBORDER_SIZE border, no topmost/vis/autosize props applied
+- del: unused opt_theme / opt_themes globals — were never read by any code.
+* fix: preview dialog flicker — DLG_SHOW_NONMODAL only called when dialog not already visible; content updates silently
 * fix: install.inf api version — 1.0.483 → 1.0.487
 + change: on_save docstring — now reads "Called on file save - no action needed." instead of the misleading "Save options" (the body is just pass).
+* fix: Access violation in run/on_close — on_close() used global `ed` instead of `ed_self` for PROP_LEXER_FILE and run_preview(ed); fixed to use ed_self throughout. run_preview_text() guards _set_preview_cap() call with `if ed_self else None` to prevent AV when ed_self is None.
 - del: all if ed_self is None: ed_self = ed checks removed. They add noise without providing real value since ed is always available as a global in CudaText plugins.
 
 

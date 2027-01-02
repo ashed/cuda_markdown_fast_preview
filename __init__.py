@@ -10,6 +10,7 @@ import os
 import platform
 import json
 import shutil
+import re
 import unicodedata
 from pathlib import Path
 
@@ -28,17 +29,11 @@ DEFAULT_SETTINGS_FILE = PLUGIN_DIR / "settings" / "cuda_markdown_fast_preview_de
 
 
 # ---- Global option variables (loaded once from JSON in Command.__init__) ----
-opt_theme = 'auto'
-opt_themes = []
 opt_dialog_caption = 'Markdown Fast Preview'
 opt_dialog_x = 100
 opt_dialog_y = 100
 opt_dialog_width = 800
 opt_dialog_height = 600
-opt_dialog_border = DBORDER_SIZE
-opt_dialog_topmost = False
-opt_dialog_vis = True
-opt_dialog_autosize = False
 opt_dialog_taskbar = 2
 opt_md_view_font_size = 10
 opt_md_view_font_windows = 'Consolas'
@@ -89,6 +84,17 @@ def _get_font_name() -> str:
     return opt_md_view_font_linux
 
 
+def _preprocess_markdown(text: str) -> str:
+    """Convert SVG image references to links — native md_view doesn't support .svg.
+    Handles ![alt](file.svg), ![alt](file.svg "title"), and <img src="file.svg">.
+    """
+    # ![alt](file.svg) or ![alt](file.svg "title")
+    text = re.sub(r'!\[([^\]]*)\]\(([^)]*?\.svg[^)]*)\)', r'[\1](\2)', text, flags=re.IGNORECASE)
+    # <img src="file.svg" ... /> or <img src='file.svg' ... />
+    text = re.sub(r'<img[^>]+src=["\']([^"\']*?\.svg)[^"\']*["\'][^>]*>', r'<a href="\1">[SVG image]</a>', text, flags=re.IGNORECASE)
+    return text
+
+
 # Cached handle of the single preview dialog
 _H_DLG = None
 
@@ -116,10 +122,7 @@ def _create_preview_dialog() -> int:
         'y': opt_dialog_y,
         'w': opt_dialog_width,
         'h': opt_dialog_height,
-        'border': opt_dialog_border,
-        'topmost': opt_dialog_topmost,
-        'vis': opt_dialog_vis,
-        'autosize': opt_dialog_autosize,
+        'border': DBORDER_SIZE,
         'taskbar': opt_dialog_taskbar,
     })
 
@@ -137,6 +140,12 @@ def _create_preview_dialog() -> int:
     dlg_proc(h_dlg, DLG_FREE)
     msg_box(_("Cannot create preview window"), MB_OK + MB_ICONERROR)
     return 0
+
+
+def _is_dlg_visible(h_dlg: int) -> bool:
+    """Check if dialog is currently visible (avoid flicker on re-show)."""
+    prop = dlg_proc(h_dlg, DLG_PROP_GET)
+    return isinstance(prop, dict) and prop.get('vis', False)
 
 
 def _get_preview_dialog() -> int:
@@ -184,11 +193,12 @@ def run_preview(ed_self=None) -> None:
     if h_md and scroll_y:
         md_proc(h_md, MD_SET_SCROLL_Y, scroll_y)
 
-    dlg_proc(h_dlg, DLG_SHOW_NONMODAL)
+    if not _is_dlg_visible(h_dlg):
+        dlg_proc(h_dlg, DLG_SHOW_NONMODAL)
 
 
 def _load_markdown_editor(ed_self, h_dlg: int) -> None:
-    """Load the current editor buffer directly into md_view - no temp files."""
+    """Load markdown into md_view — pre-processes SVG images (md_view doesn't support .svg)."""
     h_md = dlg_proc(h_dlg, DLG_CTL_HANDLE, name='markdown1')
     if not h_md:
         return
@@ -197,9 +207,17 @@ def _load_markdown_editor(ed_self, h_dlg: int) -> None:
 
     line_count = ed_self.get_line_count()
     # DRY: single call instead of if/else
-    md_proc(h_md, MD_SET_FENCED_HL, line_count > opt_fenced_hl_max_lines)
+    md_proc(h_md, MD_SET_FENCED_HL, line_count <= opt_fenced_hl_max_lines)
 
-    md_proc(h_md, MD_LOAD_EDITOR, ed_self.get_prop(PROP_HANDLE_SELF))
+    if fn and os.path.isfile(fn):
+        # Read from disk, pre-process SVG, set via MD_SET_TEXT
+        with open(fn, 'r', encoding='utf-8') as fh:
+            text = fh.read()
+        text = _preprocess_markdown(text)
+        md_proc(h_md, MD_SET_TEXT, text)
+    else:
+        # Unnamed buffer — use MD_LOAD_EDITOR directly (no SVG pre-processing possible)
+        md_proc(h_md, MD_LOAD_EDITOR, ed_self.get_prop(PROP_HANDLE_SELF))
 
 
 def run_preview_text(text: str, ed_self=None) -> None:
@@ -219,12 +237,13 @@ def run_preview_text(text: str, ed_self=None) -> None:
         md_proc(h_md, MD_SET_FENCED_HL, True)
         md_proc(h_md, MD_SET_TEXT, text)
 
-    _set_preview_cap(h_dlg, ed_self)
+    _set_preview_cap(h_dlg, ed_self) if ed_self else None
 
     if h_md and scroll_y:
         md_proc(h_md, MD_SET_SCROLL_Y, scroll_y)
 
-    dlg_proc(h_dlg, DLG_SHOW_NONMODAL)
+    if not _is_dlg_visible(h_dlg):
+        dlg_proc(h_dlg, DLG_SHOW_NONMODAL)
 
 
 class Command:
@@ -239,9 +258,8 @@ class Command:
 
     def _load_options(self) -> None:
         """Load settings from JSON into global option variables (called once at startup)."""
-        global opt_theme, opt_themes, opt_dialog_caption, opt_dialog_x, opt_dialog_y
-        global opt_dialog_width, opt_dialog_height, opt_dialog_border, opt_dialog_topmost
-        global opt_dialog_vis, opt_dialog_autosize, opt_dialog_taskbar
+        global opt_dialog_caption, opt_dialog_x, opt_dialog_y
+        global opt_dialog_width, opt_dialog_height, opt_dialog_taskbar
         global opt_md_view_font_size, opt_md_view_font_windows
         global opt_md_view_font_linux, opt_md_view_font_macos
         global opt_fenced_hl_max_lines, opt_live_preview
@@ -250,17 +268,11 @@ class Command:
         if not data:
             data = _load_json(DEFAULT_SETTINGS_FILE)
 
-        opt_theme = data.get('theme', 'auto')
-        opt_themes = data.get('themes', [])
         opt_dialog_caption = data.get('dialog_caption', 'Markdown Fast Preview')
         opt_dialog_x = data.get('dialog_x', 100)
         opt_dialog_y = data.get('dialog_y', 100)
         opt_dialog_width = data.get('dialog_width', 800)
         opt_dialog_height = data.get('dialog_height', 600)
-        opt_dialog_border = data.get('dialog_border', DBORDER_SIZE)
-        opt_dialog_topmost = data.get('dialog_topmost', False)
-        opt_dialog_vis = data.get('dialog_vis', True)
-        opt_dialog_autosize = data.get('dialog_autosize', False)
         opt_dialog_taskbar = data.get('dialog_taskbar', 2)
         opt_md_view_font_size = data.get('md_view_font_size', 10)
         opt_md_view_font_windows = data.get('md_view_font_windows', 'Consolas')
@@ -313,11 +325,11 @@ class Command:
         is_md = ed_self.get_prop(PROP_LEXER_FILE, '') == 'Markdown'
 
         if is_md and _H_DLG:
-            next_lexer = ed.get_prop(PROP_LEXER_FILE, '')
+            next_lexer = ed_self.get_prop(PROP_LEXER_FILE, '')
 
             if next_lexer == 'Markdown':
                 # Next tab is MD - show preview for that tab
-                run_preview(ed)
+                run_preview(ed_self)
             else:
                 # No more MD tabs - close preview dialog
                 dlg_proc(_H_DLG, DLG_FREE)
